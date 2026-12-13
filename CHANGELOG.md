@@ -1,4 +1,15 @@
 # Changelog
+## v0.9 — Polishing
+- Procedural multi-part first-person models, reload motion, walking bob and server-confirmed shot recoil.
+- Four-entry kill feed and teammate spectator (N); overhead fallback if no living teammate.
+- Explicit buy phase gate, objective deadline and server line-of-sight checks; spawn protection disabled; shop mouse input fix.
+- Audio assets, custom character models, full anti-cheat and runtime verification still pending. Spectator is client-side and not a security boundary.
+- Replace both scripts; run full solo and multiplayer regression before publishing.
+
+## v0.8 — Agents
+- Phantom smoke, Volt dash, Pulse self-heal, Echo flash; Z/X/C/V selection in preparation or practice, Q ability; server cooldowns.
+- Prototype abilities and avatar models; Studio testing pending.
+
 ## v0.7 — FOUNDRY Map
 - Original 150x150-stud industrial greybox with warehouse wings, containers, A Main, B Main, Mid and rotation passages; existing team spawns and site centers preserved.
 - Industrial palette, lighting, route signs and location HUD. Decorative parts do not collide or block raycasts.
