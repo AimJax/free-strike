@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.22 - FPS Controller
+-- PROJECT STRIKE v0.9.23 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -345,18 +345,18 @@ end
 -- Artistic poses expressed in viewmodel space; smooth interpolation per frame.
 -- Cinematic viewmodel choreography: independent timing for anticipation,
 -- sweeping screen-space motion and a soft settling pose.
+-- Original FPS screen-space animation, with a fast sweep and longer settle.
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.07,CFrame.new(0.10*side,0.05,0.10)*CFrame.Angles(0.12,-0.20*side,0.18*side)},
-		{0.15,CFrame.new(0.31*side,0.21,0.24)*CFrame.Angles(0.26,-0.82*side,0.62*side)},
-		{0.20,CFrame.new(0.06*side,0.15,-0.12)*CFrame.Angles(0.02,0.10*side,-0.08*side)},
-		{0.29,CFrame.new(-0.45*side,-0.02,-0.20)*CFrame.Angles(-0.29,1.18*side,-0.72*side)},
-		{0.40,CFrame.new(-0.30*side,-0.16,0.06)*CFrame.Angles(-0.18,0.64*side,-0.35*side)},
-		{0.55,CFrame.new(0.025*side,0.015,0.025)*CFrame.Angles(0.025,-0.06*side,0.04*side)},
-		{0.64,CFrame.new()}
+		{0.085,CFrame.new(0.22*side,0.09,0.12)*CFrame.Angles(0.18,-0.56*side,0.35*side)},
+		{0.16,CFrame.new(0.06*side,0.13,-0.06)*CFrame.Angles(0.08,0.15*side,-0.15*side)},
+		{0.24,CFrame.new(-0.55*side,-0.12,-0.10)*CFrame.Angles(-0.32,1.35*side,-0.92*side)},
+		{0.32,CFrame.new(-0.40*side,-0.26,0.19)*CFrame.Angles(-0.38,0.85*side,-0.55*side)},
+		{0.47,CFrame.new(-0.10*side,-0.08,0.08)*CFrame.Angles(-0.10,0.15*side,-0.12*side)},
+		{0.61,CFrame.new()}
 	}
-	return samplePose(frames,math.clamp(t,0,0.64))
+	return samplePose(frames,math.clamp(t,0,0.61))
 end
 local reloadPoses={
 	{0,CFrame.new()},
@@ -714,8 +714,13 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			katanaSway=katanaSway:Lerp(swayGoal,1-math.exp(-dt*13))
 			local idle=math.sin(time()*2.1)*0.009
 			local equip=1-ease((time()-katanaEquip)/0.24)
-			cf=camera.CFrame*CFrame.new(0.55,-0.53+bob+idle-0.35*equip,-1.25+0.12*equip)*CFrame.Angles(0.42-0.28*equip,-0.22,0.28)*katanaSway*meleePose(elapsed,meleeSide)
-			katanaRibbon.Enabled=elapsed>=0.17 and elapsed<=0.31
+			local stride=h.MoveDirection.Magnitude*math.sin(time()*(sprintEnabled and 13 or 8))
+			local runBlend=sprintEnabled and h.MoveDirection.Magnitude or 0
+			local attackWeight=1-ease((elapsed-0.50)/0.11)
+			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
+			local run=runBlend*(1-attackWeight)
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.70-0.28*equip+0.06*stride*run,-0.30,0.36+0.07*stride*run)*katanaSway*meleePose(elapsed,meleeSide)
+			katanaRibbon.Enabled=false
 		else
 			katanaRibbon.Enabled=false
 			katanaSway=CFrame.new()
@@ -737,7 +742,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
-			leftHand=cf*CFrame.new(-0.025,-0.025,0.36)*CFrame.Angles(-0.12,0,0.1)
+			leftHand=cf*CFrame.new(-0.04,-0.025,0.36)*CFrame.Angles(-0.12,0,0.1)
 		end
 		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
 		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
