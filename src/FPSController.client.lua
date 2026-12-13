@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.33 - FPS Controller
+-- PROJECT STRIKE v0.9.34 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -798,7 +798,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			knifeMotion=meleePose(elapsed,meleeVariant)
 			local p=knifeMotion.Position
 			knifeShoulder=knifeShoulder:Lerp(Vector3.new(p.X*0.48,p.Y*0.62,p.Z*0.38),1-math.exp(-dt*22))
-			cf=camera.CFrame*CFrame.new(0.52,-0.56+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.10+0.12*equip)*CFrame.Angles(0.38,-0.16,0.22)*knifeSway:Lerp(CFrame.new(),attackWeight)*knifeMotion
+			cf=camera.CFrame*CFrame.new(0.60,-0.68+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.18+0.12*equip)*knifeMotion*CFrame.Angles(0.82,-0.12,-0.48)*knifeSway:Lerp(CFrame.new(),attackWeight)
 			knifeRibbon.Enabled=false
 		else
 			knifeRibbon.Enabled=false
@@ -816,7 +816,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			end
 			v.part.CFrame=cf*offset
 		end
-		local rightHand=cf*(melee and CFrame.new(0.025,-0.025,0.20) or CFrame.new(0.06,-0.27,0.19))
+		local rightHand=cf*(melee and CFrame.new(0.025,-0.025,0.20)*CFrame.Angles(0,0,0.15) or CFrame.new(0.06,-0.27,0.19))
 		local support=rifle and CFrame.new(-0.09,-0.18,-0.56) or CFrame.new(-0.10,-0.27,0.15)
 		local selectedMag=rifle and rifleMagazine or pistolMagazine
 		local grip=cf*support
@@ -825,7 +825,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
 			local p=knifeMotion.Position
-			leftHand=camera.CFrame*CFrame.new(-0.40-p.X*0.28,-0.64-p.Y*0.22,-0.72-p.Z*0.20)*CFrame.Angles(-0.18+p.Y*0.28,0,p.X*0.28+0.10)
+			leftHand=camera.CFrame*CFrame.new(-0.53-p.X*0.28,-0.79-p.Y*0.22,-0.65-p.Z*0.20)*CFrame.Angles(-0.18+p.Y*0.28,0,p.X*0.28+0.10)
 		end
 		if melee then
 			local rightShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(0.68,-0.78,-0.18)+knifeShoulder)
