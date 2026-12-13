@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.18 - FPS Controller
+-- PROJECT STRIKE v0.9.19 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -126,6 +126,8 @@ local recoil = 0
 local recoilTarget = 0
 local kick = 0
 local lastVisualShot = -100
+local meleeStart=-100
+local meleeSide=1
 local aiming = false
 local aimBlend = 0
 local lastCamera, lastBase, lastRendered
@@ -151,7 +153,10 @@ local function fire()
 	if time() < nextFire then return end
 	nextFire = time() + (melee and 0.68 or (rifle and 0.14 or 0.34))
 	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
-	if melee then lastVisualShot=time() elseif predictShot then predictShot(ray,rifle) end
+	if melee then
+		meleeStart=time()
+		meleeSide=-meleeSide
+	elseif predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
 	-- Local feedback is immediate; server owns damage and ammo.
 end
@@ -223,7 +228,8 @@ bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
 bind("StrikeMelee","Melee",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 end)
+player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=1 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -303,6 +309,16 @@ local function samplePose(frames,t)
 	return frames[#frames][2]
 end
 -- Artistic poses expressed in viewmodel space; smooth interpolation per frame.
+local function meleePose(t,side)
+	local frames={
+		{0,CFrame.new()},
+		{0.10,CFrame.new(0.16*side,0.10,0.20)*CFrame.Angles(0.15,-0.45*side,0.28*side)},
+		{0.23,CFrame.new(-0.34*side,0.06,-0.22)*CFrame.Angles(-0.22,0.65*side,-0.48*side)},
+		{0.35,CFrame.new(-0.24*side,-0.10,-0.10)*CFrame.Angles(-0.12,0.30*side,-0.22*side)},
+		{0.56,CFrame.new()}
+	}
+	return samplePose(frames,math.clamp(t,0,0.56))
+end
 local reloadPoses={
 	{0,CFrame.new()},
 	{0.18,CFrame.new(-0.12,-0.18,0.05)*CFrame.Angles(-0.28,0,0.2)},
@@ -609,8 +625,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local sight=CFrame.new(0,-0.31,-1.05)
 		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
 		if melee then
-			local swing=math.sin(math.pi*math.clamp((time()-lastVisualShot)/0.38,0,1))
-			cf=cf*CFrame.Angles(-0.25*swing,0.65*swing,-0.7*swing)
+			local elapsed=time()-meleeStart
+			cf=camera.CFrame*CFrame.new(0.53,-0.51+bob,-1.30)*CFrame.Angles(0.06,0,0.12)*meleePose(elapsed,meleeSide)
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -628,10 +644,14 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local magHand=selectedMag.CFrame*CFrame.new(-0.10,-0.06,0.04)
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
+		if melee then
+			local balance=math.sin(math.pi*math.clamp((time()-meleeStart)/0.56,0,1))
+			leftHand=camera.CFrame*CFrame.new(-0.48-0.08*balance,-0.64+0.10*balance,-0.88-0.12*balance)*CFrame.Angles(-0.15,0,0.1)
+		end
 		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
 		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
-		if melee then flash.Transparency=1 flashLight.Enabled=false else updateMuzzle(muzzle) end
+		if melee then flash.Transparency=1 flashLight.Enabled=false flashEnd=-100 else updateMuzzle(muzzle) end
 		if pendingFire or (held and rifle) then
 			pendingFire=false
 			fire()
