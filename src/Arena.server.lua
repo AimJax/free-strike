@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.2 - Foundry
+-- PROJECT STRIKE v0.9.3 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -272,6 +272,27 @@ for _, pos in {Vector3.new(-11,5,12),Vector3.new(11,5,12),Vector3.new(0,5,-18),V
 	end)
 end
 local Debris = game:GetService("Debris")
+local function beginReload(player,s,character,h)
+	if s.reloading or s.ammo[s.weapon]>=guns[s.weapon].Magazine then return end
+	s.reloading=true
+	local weapon=s.weapon
+	local token={}
+	s.reloadToken=token
+	sync(player,s)
+	task.delay(guns[weapon].Reload,function()
+		if states[player]~=s or s.reloadToken~=token or player.Character~=character or h.Health<=0 then return end
+		if not roster[player] or (phase~="Prep" and phase~="Live" and phase~="Practice") then
+			s.reloading=false
+			s.reloadToken=nil
+			sync(player,s)
+			return
+		end
+		s.ammo[weapon]=guns[weapon].Magazine
+		s.reloading=false
+		s.reloadToken=nil
+		sync(player,s)
+	end)
+end
 gun.OnServerEvent:Connect(function(player, action, value)
 	local s = states[player]
 	local character = player.Character
@@ -301,19 +322,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		s.reloadToken = nil
 		sync(player,s)
 	elseif action == "Reload" then
-		if s.reloading or s.ammo[s.weapon] >= config.Magazine then return end
-		s.reloading = true
-		local weapon = s.weapon
-		local token = {}
-		s.reloadToken = token
-		sync(player,s)
-		task.delay(config.Reload,function()
-			if states[player] ~= s or s.reloadToken ~= token or player.Character ~= character or h.Health <= 0 then return end
-			s.ammo[weapon] = guns[weapon].Magazine
-			s.reloading = false
-			s.reloadToken = nil
-			sync(player,s)
-		end)
+		beginReload(player,s,character,h)
 	elseif action == "Fire" then
 		if not roster[player] or (phase ~= "Live" and phase ~= "Practice") then return end
 		if typeof(value) ~= "table" then return end
@@ -329,6 +338,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		s.lastShot = now
 		s.ammo[s.weapon] -= 1
 		sync(player,s)
+		if s.ammo[s.weapon]==0 then beginReload(player,s,character,h) end
 		-- Camera ray defines the crosshair target; a second server ray
 		-- prevents the camera offset from bypassing solid cover.
 		local origin = head.Position
