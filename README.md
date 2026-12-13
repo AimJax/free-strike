@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.5 — FPS controller, weapons, teams, rounds dan Plant & Defuse. Target akhir: tactical FPS 5v5 original.
+V0.6 — FPS controller, weapons, teams, rounds, objective dan economy. Target akhir: tactical FPS 5v5 original.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -38,3 +38,10 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - Dropped Spike can be recovered by Attackers; planted objective has 35-second timer. Defuse wins for Defenders, timer completion or elimination of all Defenders wins for Attackers. Eliminating Attackers after planting does not end the round.
 - HUD indicates carrier and objective state. No physical blast simulation or timed interaction animations.
 - Replace both scripts. Test with two clients: plant, defuse, timeout, carrier death, pickup and round reset. Runtime not verified.
+
+## v0.6 — Weapon Shop & Economy
+- Match-only credits: start 800, kill +200, win +2000, loss +1400, cap 9000; reset on match completion.
+- 20-second Buy Phase, free pistol each round, rifle costs 2000; purchased rifle does not carry over. Solo practice still offers both weapons free.
+- B opens shop; server validates alive status, roster, phase, ownership and balance before purchase. Duplicate purchases do not deduct again.
+- Credits HUD and shop feedback; shop closes when phase changes. Replace both scripts.
+- Test two clients: insufficient credits, earn round rewards, buy rifle, switch weapons, reject purchases during combat, reset match. Runtime, mobile and gamepad not verified.
