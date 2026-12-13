@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.3 - FPS Controller
+-- PROJECT STRIKE v0.9.4 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -116,10 +116,14 @@ local aimBlend = 0
 local lastCamera, lastBase, lastRendered
 local normalFov = 70
 local shopOpen = false
+local settingsOpen = false
+local baseSensitivity = UIS.MouseDeltaSensitivity
+local hipSensitivity, adsSensitivity = 1, 0.65
+local predictShot
 local nextFire = 0
 local pendingFire = false
 local function fire()
-	if shopOpen then return end
+	if shopOpen or settingsOpen then return end
 	local phase = game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
 	if not player:GetAttribute("StrikeInRound") or (phase ~= "Live" and phase ~= "Practice") then return end
 	local camera = workspace.CurrentCamera
@@ -129,11 +133,12 @@ local function fire()
 	if time() < nextFire then return end
 	nextFire = time() + (rifle and 0.14 or 0.34)
 	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
+	if predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
-	-- Visual recoil is applied after the camera update, on server-confirmed shots.
+	-- Local feedback is immediate; server owns damage and ammo.
 end
 CAS:BindAction("StrikeFire",function(_,state)
-	if shopOpen then held=false pendingFire=false return Enum.ContextActionResult.Pass end
+	if shopOpen or settingsOpen then held=false pendingFire=false return Enum.ContextActionResult.Pass end
 	if state == Enum.UserInputState.Begin then
 		held = true
 		pendingFire = true
@@ -141,7 +146,7 @@ CAS:BindAction("StrikeFire",function(_,state)
 	return Enum.ContextActionResult.Sink
 end,true,Enum.UserInputType.MouseButton1,Enum.KeyCode.ButtonR2)
 CAS:BindAction("StrikeAim",function(_,state)
-	if shopOpen then aiming=false return Enum.ContextActionResult.Pass end
+	if shopOpen or settingsOpen then aiming=false return Enum.ContextActionResult.Pass end
 	if state==Enum.UserInputState.Begin then aiming=true
 	elseif state==Enum.UserInputState.End or state==Enum.UserInputState.Cancel then aiming=false end
 	return Enum.ContextActionResult.Sink
@@ -153,7 +158,7 @@ CAS:SetPosition("StrikeFire",UDim2.new(0.75,0,0.15,0))
 -- Firing is processed after camera and viewmodel transforms below.
 local function bind(name,title,position,action,value,...)
 	CAS:BindAction(name,function(_,state)
-		if shopOpen then return Enum.ContextActionResult.Pass end
+		if shopOpen or settingsOpen then return Enum.ContextActionResult.Pass end
 		if state == Enum.UserInputState.Begin then gun:FireServer(action,value) end
 		return Enum.ContextActionResult.Sink
 	end,true,...)
@@ -237,17 +242,28 @@ local function drawTracer(origin,endpoint)
 	line.Parent=workspace
 	Debris:AddItem(line,0.055)
 end
-gun.OnClientEvent:Connect(function(kind,a,b)
-	if kind=="Shot" and typeof(a)=="Vector3" then
-		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if not h or h.Health<=0 or shopOpen or player:GetAttribute("StrikeWeapon")~=b then return end
-		local muzzle=b=="Rifle" and rifleMuzzle or pistolMuzzle
-		drawTracer(muzzle.WorldPosition,a)
-		recoil=math.min(recoil+(aiming and 0.0025 or 0.0045),0.018)
-		kick=math.min(kick+0.035,0.07)
-	elseif kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then
-		drawTracer(a,b)
+predictShot=function(ray,rifle)
+	local char=player.Character
+	local head=char and char:FindFirstChild("Head")
+	if not head then return end
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={char,view}
+	local hit=workspace:Raycast(ray.Origin,ray.Direction.Unit*250,params)
+	local endpoint=hit and hit.Position or ray.Origin+ray.Direction.Unit*250
+	local delta=endpoint-head.Position
+	if delta.Magnitude>0.01 then
+		local obstruction=workspace:Raycast(head.Position,delta,params)
+		if obstruction then endpoint=obstruction.Position end
 	end
+	local muzzle=rifle and rifleMuzzle or pistolMuzzle
+	drawTracer(muzzle.WorldPosition,endpoint)
+	recoil=math.min(recoil+(aiming and 0.0025 or 0.0045),0.018)
+	kick=math.min(kick+0.035,0.07)
+end
+gun.OnClientEvent:Connect(function(kind,a,b)
+	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
+	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawTracer(a,b) end
 end)
 local reloadBlend=0
 -- Remove our previous cosmetic camera offset before Roblox updates its camera.
@@ -261,7 +277,7 @@ end)
 RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function(dt)
 	local camera=workspace.CurrentCamera
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	local visible=camera and h and h.Health>0 and not shopOpen and player:GetAttribute("StrikeInRound")
+	local visible=camera and h and h.Health>0 and not shopOpen and not settingsOpen and player:GetAttribute("StrikeInRound")
 	local rifle=player:GetAttribute("StrikeWeapon")=="Rifle"
 	recoil*=math.exp(-dt*19)
 	kick*=math.exp(-dt*18)
@@ -271,6 +287,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	local ads=visible and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
 	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
 	if camera then camera.FieldOfView=normalFov-18*aimBlend end
+	UIS.MouseDeltaSensitivity=math.clamp(baseSensitivity*(hipSensitivity+(adsSensitivity-hipSensitivity)*aimBlend),0,10)
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
@@ -474,7 +491,7 @@ local function eligible()
 	return RS:GetAttribute("StrikeBuyOpen")==true and RS:GetAttribute("StrikePhase")=="Prep" and player:GetAttribute("StrikeInRound") and h and h.Health>0
 end
 local function setShop(open)
-	if open and not eligible() then return end
+	if open and (settingsOpen or not eligible()) then return end
 	shopOpen = open
 	shop.Visible = open
 	aiming=false
@@ -601,7 +618,7 @@ for i,entry in choices do
 	b.Activated:Connect(function() if not shopOpen then ability:FireServer("Select",entry[1]) end end)
 end
 UIS.InputBegan:Connect(function(input,processed)
-	if processed or shopOpen then return end
+	if processed or shopOpen or settingsOpen then return end
 	local phase = RS:GetAttribute("StrikePhase")
 	if phase~="Practice" and not (phase=="Prep" and RS:GetAttribute("StrikeBuyOpen")==true) then return end
 	for _,entry in choices do
@@ -609,7 +626,7 @@ UIS.InputBegan:Connect(function(input,processed)
 	end
 end)
 CAS:BindAction("StrikeAbilityUse",function(_,state)
-	if state==Enum.UserInputState.Begin and not shopOpen then ability:FireServer("Use") end
+	if state==Enum.UserInputState.Begin and not shopOpen and not settingsOpen then ability:FireServer("Use") end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.KeyCode.Q,Enum.KeyCode.ButtonL2)
 CAS:SetTitle("StrikeAbilityUse","Ability")
@@ -639,7 +656,7 @@ task.spawn(function()
 	while gui.Parent do
 		local phase=RS:GetAttribute("StrikePhase")
 		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		panel.Visible=not shopOpen and h~=nil and h.Health>0 and ((phase=="Prep" and RS:GetAttribute("StrikeBuyOpen")==true) or (phase=="Practice" and UIS.TouchEnabled))
+		panel.Visible=not shopOpen and not settingsOpen and h~=nil and h.Health>0 and ((phase=="Prep" and RS:GetAttribute("StrikeBuyOpen")==true) or (phase=="Practice" and UIS.TouchEnabled))
 		local remaining=math.max(0,math.ceil((player:GetAttribute("StrikeAbilityReady") or 0)-workspace:GetServerTimeNow()))
 		agentHud.Text=(player:GetAttribute("StrikeAgent") or "Phantom").." | Q | "..(remaining>0 and remaining.."s" or "READY")
 		task.wait(0.15)
@@ -727,7 +744,7 @@ do
 				watching=nil
 				camera.CameraType=Enum.CameraType.Custom
 				camera.CameraSubject=h
-				if not shopOpen then player.CameraMode=Enum.CameraMode.LockFirstPerson end
+				if not shopOpen and not settingsOpen then player.CameraMode=Enum.CameraMode.LockFirstPerson end
 			end
 			task.wait(0.25)
 		end
@@ -766,14 +783,14 @@ do
 			local active=h~=nil and h.Health>0 and player:GetAttribute("StrikeInRound")==true
 			local phase=RS:GetAttribute("StrikePhase")
 			local combat=phase=="Live" or phase=="Practice"
-			local show=active and not shopOpen
+			local show=active and not shopOpen and not settingsOpen
 			hp.Visible=show
 			ammo.Visible=show
 			balanceHud.Visible=show
 			agentHud.Visible=show
 			for _,line in crosshairParts do line.Visible=show and combat and not aimDot.Visible end
 			if not show or not combat then hitmark.Visible=false end
-			if shopOpen then
+			if shopOpen or settingsOpen then
 				UIS.MouseBehavior=Enum.MouseBehavior.Default
 				UIS.MouseIconEnabled=true
 			end
@@ -781,8 +798,93 @@ do
 			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/C/V: pilih agent" or "Menyiapkan ronde..."
 			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  RMB: aim  •  1/2: senjata"
 			else hint.Text="Menunggu ronde berikutnya" end
-			hint.Visible=not shopOpen and not UIS.TouchEnabled
+			hint.Text=hint.Text.."  •  M: settings"
+			hint.Visible=not shopOpen and not settingsOpen and not UIS.TouchEnabled
 			task.wait(0.12)
 		end
 	end)
+end
+
+-- Session-local mouse sensitivity settings; M opens the menu.
+do
+	local menu=Instance.new("Frame")
+	menu.Name="SensitivitySettings"
+	menu.AnchorPoint=Vector2.new(0.5,0.5)
+	menu.Position=UDim2.fromScale(0.5,0.5)
+	menu.Size=UDim2.fromScale(0.8,0.62)
+	menu.BackgroundColor3=Color3.fromRGB(20,25,35)
+	menu.ZIndex=40
+	menu.Visible=false
+	menu.Parent=gui
+	local cap=Instance.new("UISizeConstraint")
+	cap.MaxSize=Vector2.new(520,320)
+	cap.Parent=menu
+	local corner=Instance.new("UICorner")
+	corner.CornerRadius=UDim.new(0,12)
+	corner.Parent=menu
+	local function item(text,x,y,w,h,button)
+		local v=Instance.new(button and "TextButton" or "TextLabel")
+		v.Position=UDim2.fromScale(x,y)
+		v.Size=UDim2.fromScale(w,h)
+		v.Text=text
+		v.TextScaled=true
+		v.Font=Enum.Font.GothamBold
+		v.TextColor3=Color3.new(1,1,1)
+		v.BackgroundColor3=Color3.fromRGB(43,55,69)
+		v.BorderSizePixel=0
+		v.ZIndex=41
+		v.Parent=menu
+		local lim=Instance.new("UITextSizeConstraint")
+		lim.MaxTextSize=18
+		lim.Parent=v
+		return v
+	end
+	item("SENSITIVITY SETTINGS",0.06,0.04,0.88,0.15,false)
+	local hip=item("",0.22,0.24,0.56,0.17,false)
+	local ads=item("",0.22,0.46,0.56,0.17,false)
+	local function refresh()
+		hip.Text=string.format("Mouse  %.2fx",hipSensitivity)
+		ads.Text=string.format("Scope  %.2fx",adsSensitivity)
+	end
+	for _,row in {{0.24,"hip"},{0.46,"ads"}} do
+		for _,sign in {-1,1} do
+			local b=item(sign<0 and "-" or "+",sign<0 and 0.06 or 0.80,row[1],0.14,0.17,true)
+			b.Activated:Connect(function()
+				if row[2]=="hip" then hipSensitivity=math.clamp(hipSensitivity+sign*0.05,0.1,3)
+				else adsSensitivity=math.clamp(adsSensitivity+sign*0.05,0.1,3) end
+				refresh()
+			end)
+		end
+	end
+	local reset=item("RESET",0.06,0.72,0.42,0.19,true)
+	local close=item("TUTUP [M]",0.52,0.72,0.42,0.19,true)
+	close.Modal=true
+	local function setSettings(open)
+		if open and shopOpen then return end
+		settingsOpen=open
+		menu.Visible=open
+		held=false
+		pendingFire=false
+		aiming=false
+		sprint:FireServer(false)
+		if open then
+			player.CameraMode=Enum.CameraMode.Classic
+			UIS.MouseBehavior=Enum.MouseBehavior.Default
+			UIS.MouseIconEnabled=true
+		else
+			local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if h and h.Health>0 then player.CameraMode=Enum.CameraMode.LockFirstPerson end
+			UIS.MouseIconEnabled=false
+		end
+	end
+	reset.Activated:Connect(function() hipSensitivity=1 adsSensitivity=0.65 refresh() end)
+	close.Activated:Connect(function() setSettings(false) end)
+	CAS:BindAction("StrikeSettings",function(_,state)
+		if state==Enum.UserInputState.Begin then setSettings(not settingsOpen) end
+		return Enum.ContextActionResult.Sink
+	end,true,Enum.KeyCode.M)
+	CAS:SetTitle("StrikeSettings","Settings")
+	CAS:SetPosition("StrikeSettings",UDim2.new(0.05,0,0.05,0))
+	player.CharacterAdded:Connect(function() setSettings(false) end)
+	refresh()
 end
