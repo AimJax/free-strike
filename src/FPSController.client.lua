@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.28 - FPS Controller
+-- PROJECT STRIKE v0.9.29 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -360,59 +360,59 @@ end
 -- Original arcade viewmodel motion along the camera's forward axis.
 -- Three original, cosmetic FPS viewmodel clips. They share the existing
 -- arcade attack event; animation does not alter hit range or damage.
+-- Exaggerated, original first-person animation clips, in camera space.
+-- Translation and Euler channels are independently splined for continuous
+-- screen motion. These curves are purely visual and do not affect gameplay.
 local spearClips={
 	{
-		{0,CFrame.new()},
-		{0.09,CFrame.new(0,0.035,0.18)},
-		{0.19,CFrame.new(0,0,-0.48)},
-		{0.28,CFrame.new(0,0,-0.38)},
-		{0.45,CFrame.new(0,0,-0.07)},
-		{0.61,CFrame.new()}
+		{0,Vector3.zero,Vector3.zero},
+		{0.10,Vector3.new(0.15,-0.06,0.27),Vector3.new(0.10,-0.28,0.32)},
+		{0.21,Vector3.new(-0.18,0.12,-0.85),Vector3.new(-0.10,0.26,-0.22)},
+		{0.30,Vector3.new(-0.22,-0.05,-0.68),Vector3.new(-0.16,0.20,-0.19)},
+		{0.44,Vector3.new(0.07,-0.20,0.12),Vector3.new(-0.12,-0.14,0.14)},
+		{0.61,Vector3.zero,Vector3.zero}
 	},
 	{
-		{0,CFrame.new()},
-		{0.12,CFrame.new(0,0.24,0.12)*CFrame.Angles(0.23,0,0)},
-		{0.23,CFrame.new(0,-0.19,-0.32)*CFrame.Angles(-0.17,0,0)},
-		{0.34,CFrame.new(0,-0.15,-0.18)*CFrame.Angles(-0.12,0,0)},
-		{0.50,CFrame.new(0,-0.025,0.02)},
-		{0.61,CFrame.new()}
+		{0,Vector3.zero,Vector3.zero},
+		{0.12,Vector3.new(0.16,0.45,0.18),Vector3.new(0.52,-0.23,0.48)},
+		{0.23,Vector3.new(-0.20,-0.30,-0.55),Vector3.new(-0.44,0.28,-0.38)},
+		{0.34,Vector3.new(-0.28,-0.38,-0.30),Vector3.new(-0.34,0.26,-0.29)},
+		{0.49,Vector3.new(0.06,-0.07,0.10),Vector3.new(0.08,-0.09,0.10)},
+		{0.61,Vector3.zero,Vector3.zero}
 	},
 	{
-		{0,CFrame.new()},
-		{0.08,CFrame.new(0,-0.16,0.10)*CFrame.Angles(-0.16,0,0)},
-		{0.19,CFrame.new(0,0.17,-0.36)*CFrame.Angles(0.17,0,0)},
-		{0.32,CFrame.new(0,0.13,-0.20)*CFrame.Angles(0.09,0,0)},
-		{0.49,CFrame.new(0,0.02,0.025)},
-		{0.61,CFrame.new()}
+		{0,Vector3.zero,Vector3.zero},
+		{0.10,Vector3.new(-0.12,-0.30,0.16),Vector3.new(-0.38,0.20,-0.33)},
+		{0.22,Vector3.new(0.14,0.34,-0.62),Vector3.new(0.48,-0.24,0.38)},
+		{0.34,Vector3.new(0.22,0.24,-0.29),Vector3.new(0.32,-0.18,0.23)},
+		{0.49,Vector3.new(-0.03,-0.06,0.06),Vector3.new(-0.07,0.06,-0.06)},
+		{0.61,Vector3.zero,Vector3.zero}
 	}
 }
 local function meleePose(t,variant)
 	local frames=spearClips[variant] or spearClips[1]
 	t=math.clamp(t,0,0.61)
-	-- Continuous velocity across intermediate keyframes, with zero
-	-- velocity at both ends. Interpolate the cosmetic Y/Z and pitch channels.
-	local function channels(cf)
-		local pitch=cf:ToOrientation()
-		return Vector3.new(cf.Position.Y,cf.Position.Z,pitch)
-	end
 	for i=2,#frames do
 		if t<=frames[i][1] then
 			local a,b=frames[i-1],frames[i]
-			local duration=b[1]-a[1]
-			local u=(t-a[1])/duration
-			local p,q=channels(a[2]),channels(b[2])
-			local m0,m1=Vector3.zero,Vector3.zero
-			if i>2 then
-				local prev=frames[i-2]
-				m0=(q-channels(prev[2]))/(b[1]-prev[1])
-			end
-			if i<#frames then
-				local nextFrame=frames[i+1]
-				m1=(channels(nextFrame[2])-p)/(nextFrame[1]-a[1])
-			end
+			local d=b[1]-a[1]
+			local u=(t-a[1])/d
 			local u2,u3=u*u,u*u*u
-			local v=p*(2*u3-3*u2+1)+m0*duration*(u3-2*u2+u)+q*(-2*u3+3*u2)+m1*duration*(u3-u2)
-			return CFrame.new(0,v.X,v.Y)*CFrame.Angles(math.clamp(v.Z,-0.3,0.3),0,0)
+			local function spline(channel)
+				local p,q=a[channel],b[channel]
+				local m0,m1=Vector3.zero,Vector3.zero
+				if i>2 then
+					local prev=frames[i-2]
+					m0=(q-prev[channel])/(b[1]-prev[1])
+				end
+				if i<#frames then
+					local nextFrame=frames[i+1]
+					m1=(nextFrame[channel]-p)/(nextFrame[1]-a[1])
+				end
+				return p*(2*u3-3*u2+1)+m0*d*(u3-2*u2+u)+q*(-2*u3+3*u2)+m1*d*(u3-u2)
+			end
+			local p,rot=spline(2),spline(3)
+			return CFrame.new(p)*CFrame.Angles(math.clamp(rot.X,-0.65,0.65),math.clamp(rot.Y,-0.42,0.42),rot.Z)
 		end
 	end
 	return CFrame.new()
@@ -672,11 +672,12 @@ local slideCameraBlend=0
 local spearSway=CFrame.new()
 local spearRunBlend=0
 local spearMotion=CFrame.new()
+local spearShoulder=Vector3.zero
 gun.OnClientEvent:Connect(function(kind,position,weapon)
 	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
 		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
 			meleeImpact=time()
-			meleeHold=0.018
+			meleeHold=0.025
 		end
 		local p=Instance.new("Part")
 		p.Name="StrikeSpearImpact"
@@ -756,8 +757,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
 		local impactAge=time()-meleeImpact
-		local impact=melee and math.exp(-impactAge*23)*math.sin(math.min(impactAge*65,math.pi)) or 0
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact,0,math.rad(-1.5)*slideCameraBlend)
+		local impact=melee and impactAge>=0 and impactAge<0.18 and math.exp(-impactAge*16)*math.sin(math.min(impactAge*45,math.pi)) or 0
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.035*impact,0,math.rad(-1.5)*slideCameraBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
@@ -781,7 +782,9 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
 			spearRunBlend+=(run-spearRunBlend)*(1-math.exp(-dt*12))
-			spearMotion=spearMotion:Lerp(meleePose(elapsed,meleeVariant),1-math.exp(-dt*36))
+			spearMotion=meleePose(elapsed,meleeVariant)
+			local p=spearMotion.Position
+			spearShoulder=spearShoulder:Lerp(Vector3.new(p.X*0.35,p.Y*0.55,p.Z*0.26),1-math.exp(-dt*22))
 			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob*(1-attackWeight)+idle-0.35*equip-0.12*spearRunBlend,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*spearMotion
 			spearRibbon.Enabled=false
 		else
@@ -789,6 +792,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			spearSway=CFrame.new()
 			spearRunBlend=0
 			spearMotion=CFrame.new()
+			spearShoulder=Vector3.zero
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -810,8 +814,11 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			leftHand=cf*CFrame.new(-0.04,-0.025,-0.25)*CFrame.Angles(-0.12,0,0.1)
 		end
 		if melee then
-			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,(camera.CFrame*CFrame.new(0.68,-0.78,-0.18)).Position,camera.CFrame:VectorToWorldSpace(Vector3.new(0.7,-1,0)))
-			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,(camera.CFrame*CFrame.new(-0.43,-0.78,-0.18)).Position,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.7,-1,0)))
+			local rightShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(0.68,-0.78,-0.18)+spearShoulder)
+			local leftShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(-0.43,-0.78,-0.18)+spearShoulder*0.8)
+			local bendY=-1+math.clamp(spearMotion.Position.Y,-0.4,0.4)
+			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,rightShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(0.8,bendY,0.2)))
+			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,leftShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.8,bendY,0.2)))
 		else
 			rightUpper.Transparency=1
 			leftUpper.Transparency=1
@@ -831,6 +838,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		spearSway=CFrame.new()
 		spearRunBlend=0
 		spearMotion=CFrame.new()
+		spearShoulder=Vector3.zero
 		flash.Transparency=1
 		flashLight.Enabled=false
 		flashEnd=-100
