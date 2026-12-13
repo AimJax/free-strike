@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.8 - Foundry
+-- PROJECT STRIKE v0.9.9 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -284,8 +284,11 @@ slide.OnServerEvent:Connect(function(p,requested)
 	motor.VelocityConstraintMode=Enum.VelocityConstraintMode.Plane
 	motor.PrimaryTangentAxis=Vector3.new(1,0,0)
 	motor.SecondaryTangentAxis=Vector3.new(0,0,1)
-	motor.MaxForce=root.AssemblyMass*100
-	motor.PlaneVelocity=Vector2.new(dir.X*28,dir.Z*28)
+	motor.ForceLimitsEnabled=true
+	motor.ForceLimitMode=Enum.ForceLimitMode.Magnitude
+	motor.MaxForce=root.AssemblyMass*65
+	local initial=math.clamp(Vector3.new(v.X,0,v.Z).Magnitude,0,23)
+	motor.PlaneVelocity=Vector2.new(dir.X*initial,dir.Z*initial)
 	motor.Parent=root
 	s.attachment=attachment
 	s.motor=motor
@@ -295,15 +298,19 @@ slide.OnServerEvent:Connect(function(p,requested)
 	params.FilterDescendantsInstances={char}
 	params.RespectCanCollide=true
 	local started=time()
-	while sliding[p]==s and time()-started<0.8 do
+	while sliding[p]==s and time()-started<0.95 do
 		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored then break end
 		if time()-started>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
-		local t=math.clamp((time()-started)/0.8,0,1)
+		local elapsed=time()-started
 		local finish=sprinting[p] and 23 or 16
-		local speed=finish+(30-finish)*(1-t)^2
+		local t=math.clamp(elapsed/0.95,0,1)
+		local rise=math.clamp(t/0.2,0,1)
+		local fall=math.clamp((t-0.2)/0.8,0,1)
+		local function smooth(x) return x*x*(3-2*x) end
+		local speed=t<0.2 and (initial+(30-initial)*smooth(rise)) or (30+(finish-30)*smooth(fall))
 		if Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*2,params) then break end
 		motor.PlaneVelocity=Vector2.new(dir.X*speed,dir.Z*speed)
-		task.wait(0.05)
+		task.wait()
 	end
 	if sliding[p]==s then
 		stopSlide(p)
@@ -325,6 +332,8 @@ local function sync(player, s)
 	player:SetAttribute("StrikeOwnRifle",s.owned.Rifle == true)
 	player:SetAttribute("StrikeWeapon", s.weapon)
 	player:SetAttribute("StrikeAmmo", s.ammo[s.weapon])
+	player:SetAttribute("StrikeReloadStart",s.reloadStart or 0)
+	player:SetAttribute("StrikeReloadDuration",s.reloading and guns[s.weapon].Reload or 0)
 	player:SetAttribute("StrikeReloading", s.reloading)
 end
 local function reset(player, character)
@@ -368,6 +377,7 @@ local Debris = game:GetService("Debris")
 local function beginReload(player,s,character,h)
 	if s.reloading or s.ammo[s.weapon]>=guns[s.weapon].Magazine then return end
 	s.reloading=true
+	s.reloadStart=Workspace:GetServerTimeNow()
 	local weapon=s.weapon
 	local token={}
 	s.reloadToken=token
