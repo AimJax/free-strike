@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.6 - Foundry
+-- PROJECT STRIKE v0.9.7 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -241,17 +241,30 @@ sprint.OnServerEvent:Connect(function(player, enabled)
 	end
 end)
 -- Short arcade slide; server owns movement while active.
-slide.OnServerEvent:Connect(function(p)
-	if not roster[p] or (phase~="Live" and phase~="Practice") or not sprinting[p] or sliding[p] then return end
+slide.OnServerEvent:Connect(function(p,requested)
+	if not roster[p] or (phase~="Live" and phase~="Practice") or sliding[p] then return end
 	local now=Workspace:GetServerTimeNow()
 	if now<(slideReady[p] or 0) then return end
 	local char=p.Character
 	local h=char and char:FindFirstChildOfClass("Humanoid")
 	local root=char and char:FindFirstChild("HumanoidRootPart")
-	if not h or h.Health<=0 or not root or root.Anchored or h.FloorMaterial==Enum.Material.Air then return end
+	if not h or h.Health<=0 or not root or root.Anchored then return end
+	local ground=RaycastParams.new()
+	ground.FilterType=Enum.RaycastFilterType.Exclude
+	ground.FilterDescendantsInstances={char}
+	ground.RespectCanCollide=true
+	local groundDistance=math.max(3.5,h.HipHeight+root.Size.Y/2+0.8)
+	if h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then
+		slide:FireClient(p,"Rejected","Slide hanya di tanah")
+		return
+	end
 	local v=root.AssemblyLinearVelocity
 	local dir=Vector3.new(v.X,0,v.Z)
-	if dir.Magnitude<12 then return end
+	if dir.Magnitude<3 then
+		if typeof(requested)~="Vector3" or not (requested.Magnitude>0.8 and requested.Magnitude<1.2) then return end
+		dir=Vector3.new(requested.X,0,requested.Z)
+		if dir.Magnitude<0.5 then return end
+	end
 	dir=dir.Unit
 	local s={root=root,h=h,autoRotate=h.AutoRotate}
 	sliding[p]=s
@@ -261,15 +274,17 @@ slide.OnServerEvent:Connect(function(p)
 	h.AutoRotate=false
 	h.WalkSpeed=0
 	pcall(function() root:SetNetworkOwner(nil) end)
+	root.AssemblyLinearVelocity=dir*32+Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances={char}
 	params.RespectCanCollide=true
 	local started=time()
 	while sliding[p]==s and time()-started<0.65 do
-		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored or h.FloorMaterial==Enum.Material.Air then break end
+		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored then break end
+		if time()-started>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
 		local speed=32-16*math.clamp((time()-started)/0.65,0,1)
-		if Workspace:Blockcast(root.CFrame,Vector3.new(2.4,3,2.4),dir*2.5,params) then break end
+		if Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*2,params) then break end
 		root.AssemblyLinearVelocity=dir*speed+Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
 		task.wait()
 	end
