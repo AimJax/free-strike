@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.4 - Training Arena
+-- PROJECT STRIKE v0.5 - Training Arena
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -286,6 +286,130 @@ print("[PROJECT STRIKE] Gun System Ready!")
 
 -- Round lifecycle. Solo practice remains available without a second player.
 local ROUND_TIME, PREP_TIME, WIN_SCORE = 90, 8, 5
+-- Abstract in-game objective, no physical explosive simulation.
+local OBJECTIVE_TIME = 35
+local objective = {state="Idle", carrier=nil, deadline=0, site="", defused=false}
+local sites = {}
+local function objectivePrompt(parent, name, text)
+	local p = Instance.new("ProximityPrompt")
+	p.Name = name
+	p.ActionText = text
+	p.ObjectText = "Spike"
+	p.KeyboardKeyCode = Enum.KeyCode.E
+	p.GamepadKeyCode = Enum.KeyCode.ButtonX
+	p.RequiresLineOfSight = true
+	p.MaxActivationDistance = 9
+	p.HoldDuration = 0
+	p.Enabled = false
+	p.Parent = parent
+	return p
+end
+for _,data in {{"A",-43},{"B",43}} do
+	local zone = part("Site"..data[1],Vector3.new(20,0.12,20),Vector3.new(data[2],2.58,-38),Color3.fromRGB(80,205,175))
+	zone.Material = Enum.Material.Neon
+	zone.Transparency = 0.65
+	zone.CanCollide = false
+	zone.CanTouch = false
+	zone.CanQuery = false
+	local marker = part("SiteMarker"..data[1],Vector3.new(1,1,1),Vector3.new(data[2],3.5,-38),Color3.fromRGB(80,205,175))
+	marker.Transparency = 1
+	marker.CanCollide = false
+	marker.CanTouch = false
+	marker.CanQuery = false
+	local board = Instance.new("BillboardGui")
+	board.Size = UDim2.fromOffset(100,50)
+	board.StudsOffset = Vector3.new(0,5,0)
+	board.MaxDistance = 100
+	board.Parent = marker
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1,1)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(80,255,200)
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Text = "SITE "..data[1]
+	label.Parent = board
+	table.insert(sites,{name=data[1],marker=marker,prompt=objectivePrompt(marker,"Plant","Plant")})
+end
+local spike = part("ObjectiveSpike",Vector3.new(1.5,1.5,1.5),Vector3.new(0,4,0),Color3.fromRGB(255,190,70))
+spike.Material = Enum.Material.Neon
+spike.CanCollide = false
+spike.CanTouch = false
+spike.CanQuery = false
+spike.Transparency = 1
+local pickup = objectivePrompt(spike,"Pickup","Ambil Spike")
+local defuse = objectivePrompt(spike,"Defuse","Defuse")
+local function living(p)
+	local h = p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+	local root = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	return p and p.Parent == Players and roster[p] and h and h.Health>0 and root or nil
+end
+local function updateObjective()
+	ReplicatedStorage:SetAttribute("StrikeObjective",objective.state)
+	ReplicatedStorage:SetAttribute("StrikeSite",objective.site)
+	ReplicatedStorage:SetAttribute("StrikeCarrier",objective.carrier and objective.carrier.UserId or 0)
+	for _,site in sites do site.prompt.Enabled = phase=="Live" and objective.state=="Carried" end
+	pickup.Enabled = phase=="Live" and objective.state=="Dropped"
+	defuse.Enabled = phase=="Live" and objective.state=="Planted"
+	spike.Transparency = (objective.state=="Dropped" or objective.state=="Planted") and 0 or 1
+end
+local function clearObjective()
+	objective = {state="Idle",carrier=nil,deadline=0,site="",defused=false}
+	updateObjective()
+end
+local function assignObjective()
+	for p in pairs(roster) do
+		if p.Team==attackers and living(p) then
+			objective.state="Carried"
+			objective.carrier=p
+			objective.lastPosition=p.Character.HumanoidRootPart.Position
+			break
+		end
+	end
+	updateObjective()
+end
+local function near(p,pos,team)
+	local root = living(p)
+	return phase=="Live" and p.Team==team and root and (root.Position-pos).Magnitude<=9
+end
+for _,site in sites do
+	site.prompt.Triggered:Connect(function(p)
+		if objective.state~="Carried" or objective.carrier~=p or not near(p,site.marker.Position,attackers) then return end
+		objective.state="Planted"
+		objective.site=site.name
+		objective.carrier=nil
+		objective.deadline=time()+OBJECTIVE_TIME
+		spike.Position=site.marker.Position
+		updateObjective()
+	end)
+end
+pickup.Triggered:Connect(function(p)
+	if objective.state~="Dropped" or not near(p,spike.Position,attackers) then return end
+	objective.state="Carried"
+	objective.carrier=p
+	objective.lastPosition=p.Character.HumanoidRootPart.Position
+	updateObjective()
+end)
+defuse.Triggered:Connect(function(p)
+	if objective.state~="Planted" or time()>=objective.deadline or not near(p,spike.Position,defenders) then return end
+	objective.defused=true
+	objective.state="Defused"
+	updateObjective()
+end)
+local function tickObjective()
+	if objective.state=="Carried" then
+		local root=living(objective.carrier)
+		if root then
+			local pos=root.Position
+			objective.lastPosition=Vector3.new(math.clamp(pos.X,-70,70),3.5,math.clamp(pos.Z,-70,70))
+		else
+			spike.Position=objective.lastPosition or Vector3.new(0,3.5,60)
+			objective.carrier=nil
+			objective.state="Dropped"
+			updateObjective()
+		end
+	end
+end
 local function publish(name, seconds, message)
 	phase = name
 	ReplicatedStorage:SetAttribute("StrikePhase",name)
@@ -328,6 +452,7 @@ local function clearRoster()
 end
 while true do
 	if not hasBoth() then
+		clearObjective()
 		publish("Practice",0,"Latihan | Menunggu lawan")
 		for _,p in Players:GetPlayers() do
 			if p.Team == attackers or p.Team == defenders then
@@ -341,6 +466,7 @@ while true do
 		continue
 	end
 	clearRoster()
+	clearObjective()
 	roundNumber += 1
 	publish("Prep",PREP_TIME,"Persiapan")
 	for _,p in Players:GetPlayers() do
@@ -372,18 +498,30 @@ while true do
 	if a>0 and d>0 and hasBoth() then
 		freeze(false)
 		local endAt = time()+ROUND_TIME
+		publish("Live",ROUND_TIME,"Bawa Spike ke Site A atau B")
+		assignObjective()
 		while true do
 			a,d = aliveCounts()
-			if a==0 or d==0 then
-				if a>0 then winner="Attackers" elseif d>0 then winner="Defenders" end
-				break
+			tickObjective()
+			if objective.defused then winner="Defenders" break end
+			if objective.state=="Planted" then
+				local remaining=math.ceil(objective.deadline-time())
+				if remaining<=0 or d==0 then winner="Attackers" break end
+				publish("Live",remaining,"Spike aktif | Site "..objective.site)
+			else
+				if a==0 or d==0 then
+					if a>0 then winner="Attackers" elseif d>0 then winner="Defenders" end
+					break
+				end
+				local remaining=math.ceil(endAt-time())
+				if remaining<=0 then winner="Defenders" break end
+				publish("Live",remaining,"Bawa Spike ke Site A atau B")
 			end
-			local remaining = math.ceil(endAt-time())
-			if remaining<=0 then winner="Defenders" break end
-			publish("Live",remaining,"Bertahan!")
 			task.wait(0.25)
 		end
 	end
+	phase="Result"
+	clearObjective()
 	freeze(true)
 	if winner=="Attackers" then scoreA+=1 elseif winner=="Defenders" then scoreD+=1 end
 	local message = winner and (winner.." menang ronde!") or "Ronde dibatalkan / seri"
