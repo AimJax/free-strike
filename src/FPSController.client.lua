@@ -1,9 +1,15 @@
--- PROJECT STRIKE v0.9.11 - FPS Controller
+-- PROJECT STRIKE v0.9.13 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
 local player = Players.LocalPlayer
 local sprint = game:GetService("ReplicatedStorage"):WaitForChild("StrikeSprint")
+local shopOpen, settingsOpen = false, false
+local sprintEnabled=false
+local function setSprint(enabled)
+	sprintEnabled=enabled
+	sprint:FireServer(enabled)
+end
 player.CameraMode = Enum.CameraMode.LockFirstPerson
 UIS.MouseIconEnabled = false
 local gui = Instance.new("ScreenGui")
@@ -49,7 +55,7 @@ local function setup(character)
 	local h = character:WaitForChild("Humanoid")
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
 	if player.Character ~= character then return end
-	sprint:FireServer(false)
+	setSprint(false)
 	local function update() hp.Text = "HP: "..math.floor(h.Health) end
 	update()
 	healthConnection = h.HealthChanged:Connect(update)
@@ -57,16 +63,22 @@ end
 player.CharacterAdded:Connect(setup)
 if player.Character then task.spawn(setup,player.Character) end
 CAS:BindAction("StrikeSprint",function(_,state)
-	if state == Enum.UserInputState.Begin then
-		sprint:FireServer(true)
-	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-		sprint:FireServer(false)
+	if state == Enum.UserInputState.Begin and not shopOpen and not settingsOpen and not UIS:GetFocusedTextBox() then
+		local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
+		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if (phase=="Live" or phase=="Practice") and player:GetAttribute("StrikeInRound") and h and h.Health>0 then
+			setSprint(not sprintEnabled)
+		end
 	end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.KeyCode.LeftShift,Enum.KeyCode.ButtonL3)
 CAS:SetTitle("StrikeSprint","Sprint")
+player:GetAttributeChangedSignal("StrikeSprinting"):Connect(function()
+	sprintEnabled=player:GetAttribute("StrikeSprinting")==true
+	CAS:SetTitle("StrikeSprint",sprintEnabled and "Walk" or "Sprint")
+end)
 CAS:SetPosition("StrikeSprint",UDim2.new(0.75,0,0.4,0))
-UIS.WindowFocusReleased:Connect(function() sprint:FireServer(false) end)
+UIS.WindowFocusReleased:Connect(function() setSprint(false) end)
 print("[PROJECT STRIKE] FPS Controller Ready!")
 
 local gun = game:GetService("ReplicatedStorage"):WaitForChild("StrikeGun")
@@ -117,8 +129,7 @@ local aiming = false
 local aimBlend = 0
 local lastCamera, lastBase, lastRendered
 local normalFov = 70
-local shopOpen = false
-local settingsOpen = false
+-- Menu state declared above sprint input.
 local slideRemote=game:GetService("ReplicatedStorage"):WaitForChild("StrikeSlide")
 local slideBlend=0
 local shotAnim=0
@@ -477,7 +488,10 @@ local function updateRound()
 	status.Visible = phase ~= "Live" or dead
 	if phase=="Live" and dead then status.Position=UDim2.new(0.5,0,0,154) else status.Position=UDim2.new(0.5,0,0,122) end
 	status.Text = phase == "Live" and "Menunggu ronde berikutnya..." or RS:GetAttribute("StrikeMessage") or "Menunggu pemain"
-	if phase ~= "Live" and phase ~= "Practice" then held = false pendingFire=false aiming=false end
+	if phase ~= "Live" and phase ~= "Practice" then
+		held=false pendingFire=false aiming=false
+		if sprintEnabled then setSprint(false) end
+	end
 end
 for _,key in {"StrikePhase","StrikeTime","StrikeScoreA","StrikeScoreD","StrikeRound","StrikeMessage"} do
 	RS:GetAttributeChangedSignal(key):Connect(updateRound)
@@ -589,6 +603,7 @@ local function setShop(open)
 	if open and (settingsOpen or not eligible()) then return end
 	shopOpen = open
 	shop.Visible = open
+	if open then setSprint(false) end
 	aiming=false
 	held = false
 	pendingFire=false
@@ -893,7 +908,7 @@ do
 			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/G/V: pilih agent" or "Menyiapkan ronde..."
 			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  RMB: aim  •  1/2: senjata"
 			else hint.Text="Menunggu ronde berikutnya" end
-			hint.Text=hint.Text.."  •  C: slide  •  M: settings"
+			hint.Text=hint.Text.."  •  C: slide  •  Shift: "..(sprintEnabled and "jalan" or "lari").."  •  M: settings"
 			hint.Visible=not shopOpen and not settingsOpen and not UIS.TouchEnabled
 			task.wait(0.12)
 		end
@@ -961,7 +976,7 @@ do
 		held=false
 		pendingFire=false
 		aiming=false
-		sprint:FireServer(false)
+		setSprint(false)
 		if open then
 			player.CameraMode=Enum.CameraMode.Classic
 			UIS.MouseBehavior=Enum.MouseBehavior.Default
