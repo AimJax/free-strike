@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.2 - FPS Controller
+-- PROJECT STRIKE v0.3 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -158,4 +158,36 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
 	view.Size = Vector3.new(0.32,0.35,rifle and 1.4 or 0.65)
 	view.CFrame = camera.CFrame * CFrame.new(0.65,-0.55,-1.25)
+end)
+
+-- Team HUD: reflects replicated team and live roster.
+local Teams = game:GetService("Teams")
+local teamHud = Instance.new("TextLabel")
+teamHud.Name = "TeamHUD"
+teamHud.AnchorPoint = Vector2.new(0.5,0)
+teamHud.Position = UDim2.new(0.5,0,0.12,0)
+teamHud.Size = UDim2.new(0.65,0,0,42)
+teamHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+teamHud.TextScaled = true
+teamHud.Font = Enum.Font.GothamBold
+teamHud.Parent = gui
+local teamCorner = Instance.new("UICorner")
+teamCorner.CornerRadius = UDim.new(0,8)
+teamCorner.Parent = teamHud
+local limit = Instance.new("UITextSizeConstraint")
+limit.MaxTextSize = 20
+limit.Parent = teamHud
+local function updateTeam()
+	local a = Teams:FindFirstChild("Attackers")
+	local d = Teams:FindFirstChild("Defenders")
+	local team = player.Team
+	teamHud.Text = (team and team.Name or "Menunggu tim").." | A "..(a and #a:GetPlayers() or 0).."/5 - D "..(d and #d:GetPlayers() or 0).."/5"
+	teamHud.TextColor3 = team and team.TeamColor.Color or Color3.new(1,1,1)
+end
+player:GetPropertyChangedSignal("Team"):Connect(updateTeam)
+task.spawn(function()
+	while gui.Parent do
+		updateTeam()
+		task.wait(0.5)
+	end
 end)
