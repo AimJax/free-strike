@@ -1,4 +1,10 @@
 # Changelog
+## v0.9.3 — Rifle handling
+- Cosmetic recoil recovery and camera offset restoration; rifle red-dot ADS with right mouse / R3 / touch aim button.
+- Server-controlled automatic reload when magazine empties; manual reload retained, infinite reserve ammo unchanged.
+- v0.9.2 camera-center ray and local muzzle tracer alignment retained. Update both scripts together.
+- Fictional game balancing; Studio runtime, touch/gamepad and visual alignment require testing.
+
 ## v0.9.1 — UI cleanup and bug fixes
 - Repositioned HUD, responsive widths, contextual controls, hide combat HUD when dead or shop open.
 - Corrected spawn orientation, round disconnect handling, practice target reset epoch, gamepad objective binding and shop input.
