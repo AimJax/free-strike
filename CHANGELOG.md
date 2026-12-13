@@ -1,4 +1,10 @@
 # Changelog
+## v0.9.1 — UI cleanup and bug fixes
+- Repositioned HUD, responsive widths, contextual controls, hide combat HUD when dead or shop open.
+- Corrected spawn orientation, round disconnect handling, practice target reset epoch, gamepad objective binding and shop input.
+- Spectator fallback faces boundary rather than showing overhead map. No new gameplay mechanics.
+- Static code review only; Studio runtime and device layout still need testing. Replace both scripts.
+
 ## v0.9 — Polishing
 - Procedural multi-part first-person models, reload motion, walking bob and server-confirmed shot recoil.
 - Four-entry kill feed and teammate spectator (N); overhead fallback if no living teammate.
