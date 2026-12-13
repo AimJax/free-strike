@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.18 - Foundry
+-- PROJECT STRIKE v0.9.22 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -497,6 +497,9 @@ gun.OnServerEvent:Connect(function(player, action, value)
 			if obstruction then hit=obstruction end
 		end
 		local endpoint = hit and hit.Position or aimPoint
+		if s.weapon=="Melee" and hit then
+			gun:FireClient(player,"MeleeImpact",endpoint,s.weapon)
+		end
 		-- The shooter draws from their local viewmodel muzzle, not the head.
 		gun:FireClient(player,"Shot",endpoint,s.weapon)
 		for _,observer in Players:GetPlayers() do
