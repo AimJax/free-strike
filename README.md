@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.4 — FPS controller, weapons, teams dan Round System. Target akhir: tactical FPS 5v5 original.
+V0.5 — FPS controller, weapons, teams, rounds dan Plant & Defuse. Target akhir: tactical FPS 5v5 original.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -8,7 +8,7 @@ V0.4 — FPS controller, weapons, teams dan Round System. Target akhir: tactical
 4. F5 (Play), bukan Run. Cek arena, crosshair, HP, WASD, mouse, Shift untuk sprint dan Space untuk lompat.
 5. Shift+F5 untuk stop. Simpan project.
 
-Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Tim dan ronde tersedia; objective plant/defuse belum tersedia. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
+Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Tim, ronde dan objective plant/defuse tersedia. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
 
 ## v0.2 — Gun System
 - Rifle 30 ammo, pistol 12 ammo; server validates equipped weapon, magazine, reload, fire interval and raycast from character head.
@@ -31,3 +31,10 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - Manual character spawning, one life per round, late joiners wait for next round, server gates firing by round membership and phase.
 - Score, timer and round HUD. No spectator camera or plant/defuse yet.
 - Replace both scripts. Test two clients: prep freeze, elimination, no immediate respawn, next-round reset, timeout and score reset. Studio runtime not verified.
+
+## v0.5 — Plant & Defuse
+- Two marked objective sites A/B, one virtual Spike assigned to a living Attacker at round start.
+- Server validates team, round membership, alive status, distance and objective state for pickup, plant and defuse. Interactions are instant in this prototype.
+- Dropped Spike can be recovered by Attackers; planted objective has 35-second timer. Defuse wins for Defenders, timer completion or elimination of all Defenders wins for Attackers. Eliminating Attackers after planting does not end the round.
+- HUD indicates carrier and objective state. No physical blast simulation or timed interaction animations.
+- Replace both scripts. Test with two clients: plant, defuse, timeout, carrier death, pickup and round reset. Runtime not verified.
