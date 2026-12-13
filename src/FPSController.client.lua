@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.23 - FPS Controller
+-- PROJECT STRIKE v0.9.24 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -127,7 +127,7 @@ local recoilTarget = 0
 local kick = 0
 local lastVisualShot = -100
 local meleeStart=-100
-local meleeSide=1
+local meleeSide=-1
 local meleeImpact=-100
 local meleeHold=0
 local aiming = false
@@ -233,7 +233,7 @@ bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyC
 bind("StrikeMelee","Melee",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
 player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 meleeImpact=-100 meleeHold=0 end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=1 meleeImpact=-100 meleeHold=0 end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=-1 meleeImpact=-100 meleeHold=0 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -346,14 +346,16 @@ end
 -- Cinematic viewmodel choreography: independent timing for anticipation,
 -- sweeping screen-space motion and a soft settling pose.
 -- Original FPS screen-space animation, with a fast sweep and longer settle.
+-- Vertical screen-space katana animation. The blade stays in its own
+-- local Y/Z plane; no lateral translation or yaw during the slash.
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.085,CFrame.new(0.22*side,0.09,0.12)*CFrame.Angles(0.18,-0.56*side,0.35*side)},
-		{0.16,CFrame.new(0.06*side,0.13,-0.06)*CFrame.Angles(0.08,0.15*side,-0.15*side)},
-		{0.24,CFrame.new(-0.55*side,-0.12,-0.10)*CFrame.Angles(-0.32,1.35*side,-0.92*side)},
-		{0.32,CFrame.new(-0.40*side,-0.26,0.19)*CFrame.Angles(-0.38,0.85*side,-0.55*side)},
-		{0.47,CFrame.new(-0.10*side,-0.08,0.08)*CFrame.Angles(-0.10,0.15*side,-0.12*side)},
+		{0.10,CFrame.new(0,0.24*side,0.12)*CFrame.Angles(0.68*side,0,0)},
+		{0.18,CFrame.new(0,0.32*side,0.06)*CFrame.Angles(0.95*side,0,0)},
+		{0.29,CFrame.new(0,-0.38*side,-0.10)*CFrame.Angles(-0.95*side,0,0)},
+		{0.38,CFrame.new(0,-0.25*side,0.08)*CFrame.Angles(-0.65*side,0,0)},
+		{0.52,CFrame.new(0,-0.045*side,0.025)*CFrame.Angles(-0.10*side,0,0)},
 		{0.61,CFrame.new()}
 	}
 	return samplePose(frames,math.clamp(t,0,0.61))
@@ -696,7 +698,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		lastCamera,lastBase=camera,camera.CFrame
 		local impactAge=time()-meleeImpact
 		local impact=melee and math.exp(-impactAge*23)*math.sin(math.min(impactAge*65,math.pi)) or 0
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact,0.014*impact*meleeSide,math.rad(-1.5)*slideCameraBlend)
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact*meleeSide,0,math.rad(-1.5)*slideCameraBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
@@ -719,7 +721,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local attackWeight=1-ease((elapsed-0.50)/0.11)
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
-			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.70-0.28*equip+0.06*stride*run,-0.30,0.36+0.07*stride*run)*katanaSway*meleePose(elapsed,meleeSide)
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.70-0.28*equip+0.06*stride*run,0,0)*meleePose(elapsed,meleeSide)*CFrame.Angles(0,0,0.07*stride*run)
 			katanaRibbon.Enabled=false
 		else
 			katanaRibbon.Enabled=false
