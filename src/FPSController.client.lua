@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.16 - FPS Controller
+-- PROJECT STRIKE v0.9.17 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -417,6 +417,100 @@ local function updateMuzzle(muzzle)
 	flash.Transparency=active and 0 or 1
 	flashLight.Enabled=active
 end
+-- Client audio. Creator Store IDs may be replaced if experience permissions differ.
+local sfx=(function()
+	local service=game:GetService("SoundService")
+	local folder=Instance.new("Folder")
+	folder.Name="StrikeSFX"
+	folder.Parent=service
+	local ids={Shot="rbxassetid://213603013",Reload="rbxassetid://140069224599018",Slide="rbxassetid://9119195254",Steps="rbxasset://sounds/action_footsteps_plastic.mp3"}
+	local function make(name,id,volume,loop)
+		local sound=Instance.new("Sound")
+		sound.Name=name
+		sound.SoundId=id
+		sound.Volume=volume
+		sound.Looped=loop
+		sound.Parent=folder
+		return sound
+	end
+	local shots={}
+	for i=1,8 do shots[i]=make("Shot"..i,ids.Shot,0.32,false) end
+	local reload=make("Reload",ids.Reload,0.42,false)
+	local slide=make("Slide",ids.Slide,0.42,true)
+	local steps=make("Footsteps",ids.Steps,0.45,true)
+	local index=0
+	local reloadStamp=0
+	local mutedDefault
+	local oldVolume
+	local function restoreDefault()
+		if mutedDefault and mutedDefault.Parent then mutedDefault.Volume=oldVolume end
+		mutedDefault=nil
+	end
+	local function playShot(rifle)
+		index=index%#shots+1
+		local sound=shots[index]
+		sound:Stop()
+		sound.PlaybackSpeed=rifle and 1 or 1.13
+		sound:Play()
+	end
+	local function remoteShot(position)
+		local anchor=Instance.new("Part")
+		anchor.Size=Vector3.new(0.1,0.1,0.1)
+		anchor.Transparency=1
+		anchor.Anchored=true
+		anchor.CanCollide=false
+		anchor.CanQuery=false
+		anchor.CanTouch=false
+		anchor.Position=position
+		anchor.Parent=workspace
+		local sound=Instance.new("Sound")
+		sound.SoundId=ids.Shot
+		sound.Volume=0.28
+		sound.RollOffMaxDistance=100
+		sound.Parent=anchor
+		sound:Play()
+		Debris:AddItem(anchor,3)
+	end
+	local function update(active,h,sliding,reloading)
+		local char=player.Character
+		local root=char and char:FindFirstChild("HumanoidRootPart")
+		if active and root then
+			local default=root:FindFirstChild("Running")
+			if default and default:IsA("Sound") then
+				if mutedDefault~=default then restoreDefault() mutedDefault=default oldVolume=default.Volume end
+				default.Volume=0
+			end
+		else restoreDefault() end
+		local moving=active and root and h.FloorMaterial~=Enum.Material.Air and h.MoveDirection.Magnitude>0.1
+		local speed=root and Vector3.new(root.AssemblyLinearVelocity.X,0,root.AssemblyLinearVelocity.Z).Magnitude or 0
+		if moving and speed>2 and not sliding then
+			steps.PlaybackSpeed=math.clamp(speed/16,0.65,1.75)
+			if not steps.IsPlaying then steps:Play() end
+		else steps:Stop() end
+		if active and sliding then
+			if not slide.IsPlaying then slide:Play() end
+		else slide:Stop() end
+		local stamp=player:GetAttribute("StrikeReloadStart") or 0
+		if active and reloading and stamp>0 then
+			if reloadStamp~=stamp then
+				reloadStamp=stamp
+				reload:Stop()
+				local duration=player:GetAttribute("StrikeReloadDuration") or 2
+				reload.PlaybackSpeed=2/math.max(duration,0.1)
+				reload:Play()
+			end
+		else
+			reload:Stop()
+			reloadStamp=0
+		end
+	end
+	task.spawn(function()
+		local assets={reload,slide,steps}
+		for _,s in shots do table.insert(assets,s) end
+		pcall(function() game:GetService("ContentProvider"):PreloadAsync(assets) end)
+	end)
+	return {shot=playShot,remote=remoteShot,update=update}
+end)()
 predictShot=function(ray,rifle)
 	local char=player.Character
 	local head=char and char:FindFirstChild("Head")
@@ -433,6 +527,7 @@ predictShot=function(ray,rifle)
 	end
 	local muzzle=rifle and rifleMuzzle or pistolMuzzle
 	drawBullet(muzzle.WorldPosition,endpoint)
+	sfx.shot(rifle)
 	-- Fictional arcade camera kick: visible lift, bounded burst and smooth recovery.
 	local strength=rifle and (aiming and 0.65 or 1) or 1
 	recoilTarget=math.min(recoilTarget+math.rad(1.5)*strength,math.rad(8))
@@ -445,7 +540,7 @@ predictShot=function(ray,rifle)
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
-	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawBullet(a,b) end
+	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawBullet(a,b) sfx.remote(a) end
 end)
 local reloadBlend=0
 local magazineBlend=0
@@ -477,6 +572,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*(sliding and 8 or 5)))
 	slideCameraBlend+=(slideBlend-slideCameraBlend)*(1-math.exp(-dt*12))
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
+	sfx.update(visible,h,sliding,target==1)
 	local progress=0
 	if target==1 then
 		local duration=player:GetAttribute("StrikeReloadDuration") or 0
