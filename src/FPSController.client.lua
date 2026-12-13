@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.5 - FPS Controller
+-- PROJECT STRIKE v0.6 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -103,8 +103,10 @@ gun.OnClientEvent:Connect(function(kind)
 	task.delay(0.15,function() if hitId == id then hitmark.Visible = false end end)
 end)
 local held = false
+local shopOpen = false
 local nextFire = 0
 local function fire()
+	if shopOpen then return end
 	local phase = game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
 	if not player:GetAttribute("StrikeInRound") or (phase ~= "Live" and phase ~= "Practice") then return end
 	local camera = workspace.CurrentCamera
@@ -159,6 +161,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	if not camera or not h or h.Health <= 0 then view.Transparency = 1 return end
 	view.Transparency = 0
 	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
+	if shopOpen then view.Transparency = 1 end
 	view.Size = Vector3.new(0.32,0.35,rifle and 1.4 or 0.65)
 	view.CFrame = camera.CFrame * CFrame.new(0.65,-0.55,-1.25)
 end)
@@ -282,3 +285,110 @@ for _,key in {"StrikeObjective","StrikeCarrier","StrikeSite","StrikePhase"} do
 end
 player:GetPropertyChangedSignal("Team"):Connect(updateObjectiveHud)
 updateObjectiveHud()
+
+-- Credits and buy menu
+local balanceHud = Instance.new("TextLabel")
+balanceHud.AnchorPoint = Vector2.new(0.5,0)
+balanceHud.Position = UDim2.new(0.5,0,0.76,0)
+balanceHud.Size = UDim2.new(0.24,0,0,44)
+balanceHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+balanceHud.TextColor3 = Color3.fromRGB(255,215,100)
+balanceHud.TextScaled = true
+balanceHud.Font = Enum.Font.GothamBold
+balanceHud.Parent = gui
+local bc = Instance.new("UICorner")
+bc.CornerRadius = UDim.new(0,8)
+bc.Parent = balanceHud
+local shop = Instance.new("Frame")
+shop.Name = "WeaponShop"
+shop.AnchorPoint = Vector2.new(0.5,0.5)
+shop.Position = UDim2.fromScale(0.5,0.5)
+shop.Size = UDim2.fromScale(0.76,0.52)
+shop.BackgroundColor3 = Color3.fromRGB(20,25,35)
+shop.Visible = false
+shop.ZIndex = 10
+shop.Parent = gui
+local sizeLimit = Instance.new("UISizeConstraint")
+sizeLimit.MaxSize = Vector2.new(560,340)
+sizeLimit.Parent = shop
+local sc = Instance.new("UICorner")
+sc.CornerRadius = UDim.new(0,12)
+sc.Parent = shop
+local function shopText(text,y,height,button)
+	local obj = Instance.new(button and "TextButton" or "TextLabel")
+	obj.Size = UDim2.new(0.88,0,height,0)
+	obj.Position = UDim2.new(0.06,0,y,0)
+	obj.BackgroundColor3 = Color3.fromRGB(44,55,69)
+	obj.TextColor3 = Color3.new(1,1,1)
+	obj.Text = text
+	obj.TextScaled = true
+	obj.TextWrapped = true
+	obj.Font = Enum.Font.GothamBold
+	obj.ZIndex = 11
+	obj.Parent = shop
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0,8)
+	corner.Parent = obj
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = 22
+	limit.Parent = obj
+	return obj
+end
+local title = shopText("WEAPON SHOP",0.05,0.14,false)
+local pistol = shopText("PISTOL | GRATIS",0.23,0.16,true)
+local rifle = shopText("RIFLE | 2000 CREDITS",0.43,0.16,true)
+local feedback = shopText("Beli senjata sebelum ronde dimulai",0.63,0.14,false)
+local close = shopText("TUTUP [B]",0.81,0.14,true)
+close.Modal = true
+local function eligible()
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return RS:GetAttribute("StrikePhase")=="Prep" and player:GetAttribute("StrikeInRound") and h and h.Health>0
+end
+local function setShop(open)
+	if open and not eligible() then return end
+	shopOpen = open
+	shop.Visible = open
+	held = false
+	if open then
+		player.CameraMode = Enum.CameraMode.Classic
+		UIS.MouseBehavior = Enum.MouseBehavior.Default
+		UIS.MouseIconEnabled = true
+		feedback.Text = "Pilih senjata"
+	else
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+		UIS.MouseIconEnabled = false
+	end
+end
+local function updateShop()
+	local balance = player:GetAttribute("StrikeCredits") or 0
+	balanceHud.Text = tostring(balance).." CR"
+	title.Text = "WEAPON SHOP | "..balance.." CR"
+	local owned = player:GetAttribute("StrikeOwnRifle")
+	rifle.Text = owned and "RIFLE | DIMILIKI" or "RIFLE | 2000 CREDITS"
+	rifle.BackgroundColor3 = (owned or balance>=2000) and Color3.fromRGB(38,99,81) or Color3.fromRGB(100,50,55)
+	if shopOpen and not eligible() then setShop(false) end
+end
+pistol.Activated:Connect(function() if eligible() then gun:FireServer("Equip","Pistol") end end)
+rifle.Activated:Connect(function()
+	if not eligible() then return end
+	if player:GetAttribute("StrikeOwnRifle") then gun:FireServer("Equip","Rifle") else gun:FireServer("Buy","Rifle") end
+end)
+close.Activated:Connect(function() setShop(false) end)
+gun.OnClientEvent:Connect(function(kind,message)
+	if kind=="Shop" then feedback.Text=tostring(message) end
+end)
+CAS:BindAction("StrikeShop",function(_,state)
+	if state==Enum.UserInputState.Begin then setShop(not shopOpen) end
+	return Enum.ContextActionResult.Sink
+end,true,Enum.KeyCode.B,Enum.KeyCode.ButtonY)
+CAS:SetTitle("StrikeShop","Shop")
+CAS:SetPosition("StrikeShop",UDim2.new(0.15,0,0.15,0))
+for _,key in {"StrikeCredits","StrikeOwnRifle","StrikeInRound"} do
+	player:GetAttributeChangedSignal(key):Connect(updateShop)
+end
+RS:GetAttributeChangedSignal("StrikePhase"):Connect(updateShop)
+player.CharacterAdded:Connect(function() setShop(false) end)
+task.spawn(function()
+	while gui.Parent do updateShop() task.wait(0.25) end
+end)
+updateShop()
