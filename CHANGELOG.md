@@ -1,4 +1,11 @@
 # Changelog
+## v0.6 — Weapon Shop & Economy
+- Match-only credits: start 800, kill +200, win +2000, loss +1400, cap 9000; reset on match completion.
+- 20-second Buy Phase, free pistol each round, rifle costs 2000; purchased rifle does not carry over. Solo practice still offers both weapons free.
+- B opens shop; server validates alive status, roster, phase, ownership and balance before purchase. Duplicate purchases do not deduct again.
+- Credits HUD and shop feedback; shop closes when phase changes. Replace both scripts.
+- Test two clients: insufficient credits, earn round rewards, buy rifle, switch weapons, reject purchases during combat, reset match. Runtime, mobile and gamepad not verified.
+
 ## v0.5 — Plant & Defuse
 - Two marked objective sites A/B, one virtual Spike assigned to a living Attacker at round start.
 - Server validates team, round membership, alive status, distance and objective state for pickup, plant and defuse. Interactions are instant in this prototype.
