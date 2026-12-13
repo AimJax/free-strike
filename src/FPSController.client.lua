@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.1 - FPS Controller
+-- PROJECT STRIKE v0.9.2 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -113,6 +113,7 @@ local recoil = 0
 local kick = 0
 local shopOpen = false
 local nextFire = 0
+local pendingFire = false
 local function fire()
 	if shopOpen then return end
 	local phase = game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
@@ -123,22 +124,21 @@ local function fire()
 	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
 	if time() < nextFire then return end
 	nextFire = time() + (rifle and 0.14 or 0.34)
-	gun:FireServer("Fire",camera.CFrame.LookVector)
+	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
+	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
 	-- Visual recoil is applied after the camera update, on server-confirmed shots.
 end
 CAS:BindAction("StrikeFire",function(_,state)
-	if shopOpen then held=false return Enum.ContextActionResult.Pass end
+	if shopOpen then held=false pendingFire=false return Enum.ContextActionResult.Pass end
 	if state == Enum.UserInputState.Begin then
 		held = true
-		fire()
+		pendingFire = true
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then held = false end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.UserInputType.MouseButton1,Enum.KeyCode.ButtonR2)
 CAS:SetTitle("StrikeFire","Fire")
 CAS:SetPosition("StrikeFire",UDim2.new(0.75,0,0.15,0))
-RunService.RenderStepped:Connect(function()
-	if held and player:GetAttribute("StrikeWeapon") == "Rifle" then fire() end
-end)
+-- Firing is processed after camera and viewmodel transforms below.
 local function bind(name,title,position,action,value,...)
 	CAS:BindAction(name,function(_,state)
 		if shopOpen then return Enum.ContextActionResult.Pass end
@@ -151,8 +151,8 @@ end
 bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R,Enum.KeyCode.ButtonX)
 bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
-UIS.WindowFocusReleased:Connect(function() held = false end)
-player.CharacterAdded:Connect(function() held = false end)
+UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -170,18 +170,56 @@ local function piece(name,size,offset,color,rifleOnly)
 	p.CanQuery=false
 	p.CastShadow=false
 	p.Parent=view
+	p.Transparency=1
 	table.insert(pieces,{part=p,offset=offset,rifleOnly=rifleOnly})
+	return p
 end
 local graphite=Color3.fromRGB(43,53,66)
 local trim=Color3.fromRGB(80,195,180)
-piece("Body",Vector3.new(0.27,0.30,0.65),CFrame.new(),graphite)
+local pistolBody=piece("Body",Vector3.new(0.27,0.30,0.65),CFrame.new(),graphite)
 piece("Grip",Vector3.new(0.19,0.38,0.22),CFrame.new(0,-0.24,0.17),graphite)
 piece("Accent",Vector3.new(0.28,0.045,0.39),CFrame.new(0,0.16,0),trim)
-piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0.55),graphite,true)
+local rifleBody=piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0.55),graphite,true)
 piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true)
 piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
-gun.OnClientEvent:Connect(function(kind)
-	if kind=="Shot" then recoil=math.min(recoil+0.018,0.08) kick=0.12 end
+local function muzzleAttachment(p)
+	local a=Instance.new("Attachment")
+	a.Name="Muzzle"
+	a.Position=Vector3.new(0,0,-p.Size.Z/2)
+	a.Parent=p
+	return a
+end
+local pistolMuzzle=muzzleAttachment(pistolBody)
+local rifleMuzzle=muzzleAttachment(rifleBody)
+local Debris=game:GetService("Debris")
+local function drawTracer(origin,endpoint)
+	local length=(endpoint-origin).Magnitude
+	if length<=0.05 then return end
+	local line=Instance.new("Part")
+	line.Name="StrikeLocalTracer"
+	line.Size=Vector3.new(0.045,0.045,length)
+	line.CFrame=CFrame.lookAt((origin+endpoint)/2,endpoint)
+	line.Color=Color3.fromRGB(255,220,100)
+	line.Material=Enum.Material.Neon
+	line.Anchored=true
+	line.CanCollide=false
+	line.CanTouch=false
+	line.CanQuery=false
+	line.CastShadow=false
+	line.Parent=workspace
+	Debris:AddItem(line,0.055)
+end
+gun.OnClientEvent:Connect(function(kind,a,b)
+	if kind=="Shot" and typeof(a)=="Vector3" then
+		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not h or h.Health<=0 or shopOpen or player:GetAttribute("StrikeWeapon")~=b then return end
+		local muzzle=b=="Rifle" and rifleMuzzle or pistolMuzzle
+		drawTracer(muzzle.WorldPosition,a)
+		recoil=math.min(recoil+0.018,0.08)
+		kick=0.12
+	elseif kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then
+		drawTracer(a,b)
+	end
 end)
 local reloadBlend=0
 RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function(dt)
@@ -201,7 +239,12 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
 			v.part.CFrame=cf*v.offset
 		end
+		if pendingFire or (held and rifle) then
+			pendingFire=false
+			fire()
+		end
 	else
+		pendingFire=false
 		for _,v in pieces do v.part.Transparency=1 end
 	end
 end)
@@ -277,7 +320,7 @@ local function updateRound()
 	status.Visible = phase ~= "Live" or dead
 	if phase=="Live" and dead then status.Position=UDim2.new(0.5,0,0,154) else status.Position=UDim2.new(0.5,0,0,122) end
 	status.Text = phase == "Live" and "Menunggu ronde berikutnya..." or RS:GetAttribute("StrikeMessage") or "Menunggu pemain"
-	if phase ~= "Live" and phase ~= "Practice" then held = false end
+	if phase ~= "Live" and phase ~= "Practice" then held = false pendingFire=false end
 end
 for _,key in {"StrikePhase","StrikeTime","StrikeScoreA","StrikeScoreD","StrikeRound","StrikeMessage"} do
 	RS:GetAttributeChangedSignal(key):Connect(updateRound)
@@ -390,6 +433,7 @@ local function setShop(open)
 	shopOpen = open
 	shop.Visible = open
 	held = false
+	pendingFire=false
 	if open then
 		player.CameraMode = Enum.CameraMode.Classic
 		UIS.MouseBehavior = Enum.MouseBehavior.Default
