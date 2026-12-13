@@ -1,4 +1,10 @@
 # Changelog
+## v0.7 — FOUNDRY Map
+- Original 150x150-stud industrial greybox with warehouse wings, containers, A Main, B Main, Mid and rotation passages; existing team spawns and site centers preserved.
+- Industrial palette, lighting, route signs and location HUD. Decorative parts do not collide or block raycasts.
+- Practice targets hidden and noninteractive outside solo practice; delayed target reset respects current phase.
+- Replace both scripts. Test all routes, spawn access, sites, objective interactions, multiplayer target visibility and performance. Map balance, visual quality and runtime not verified in Studio.
+
 ## v0.6 — Weapon Shop & Economy
 - Match-only credits: start 800, kill +200, win +2000, loss +1400, cap 9000; reset on match completion.
 - 20-second Buy Phase, free pistol each round, rifle costs 2000; purchased rifle does not carry over. Solo practice still offers both weapons free.
