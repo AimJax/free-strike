@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.3 - FPS Controller
+-- PROJECT STRIKE v0.4 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -41,6 +41,7 @@ local healthConnection
 local function setup(character)
 	if healthConnection then healthConnection:Disconnect() end
 	local h = character:WaitForChild("Humanoid")
+	player.CameraMode = Enum.CameraMode.LockFirstPerson
 	if player.Character ~= character then return end
 	sprint:FireServer(false)
 	local function update() hp.Text = "HP: "..math.floor(h.Health) end
@@ -104,6 +105,8 @@ end)
 local held = false
 local nextFire = 0
 local function fire()
+	local phase = game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
+	if not player:GetAttribute("StrikeInRound") or (phase ~= "Live" and phase ~= "Practice") then return end
 	local camera = workspace.CurrentCamera
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not camera or not h or h.Health <= 0 or player:GetAttribute("StrikeReloading") or (player:GetAttribute("StrikeAmmo") or 0) <= 0 then return end
@@ -190,4 +193,52 @@ task.spawn(function()
 		updateTeam()
 		task.wait(0.5)
 	end
+end)
+
+local RS = game:GetService("ReplicatedStorage")
+local roundHud = Instance.new("TextLabel")
+roundHud.Name = "RoundHUD"
+roundHud.AnchorPoint = Vector2.new(0.5,0)
+roundHud.Position = UDim2.new(0.5,0,0.025,0)
+roundHud.Size = UDim2.new(0.78,0,0,46)
+roundHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+roundHud.TextColor3 = Color3.new(1,1,1)
+roundHud.TextScaled = true
+roundHud.TextWrapped = true
+roundHud.Font = Enum.Font.GothamBold
+roundHud.Parent = gui
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0,8)
+corner.Parent = roundHud
+local cap = Instance.new("UITextSizeConstraint")
+cap.MaxTextSize = 20
+cap.Parent = roundHud
+local status = Instance.new("TextLabel")
+status.AnchorPoint = Vector2.new(0.5,0.5)
+status.Position = UDim2.fromScale(0.5,0.35)
+status.Size = UDim2.new(0.75,0,0,42)
+status.BackgroundTransparency = 0.2
+status.BackgroundColor3 = Color3.fromRGB(20,25,35)
+status.TextColor3 = Color3.new(1,1,1)
+status.TextScaled = true
+status.Font = Enum.Font.GothamBold
+status.Parent = gui
+local function updateRound()
+	local phase = RS:GetAttribute("StrikePhase") or "Waiting"
+	local seconds = RS:GetAttribute("StrikeTime") or 0
+	local a,d = RS:GetAttribute("StrikeScoreA") or 0,RS:GetAttribute("StrikeScoreD") or 0
+	local n = RS:GetAttribute("StrikeRound") or 0
+	roundHud.Text = string.format("A %d  |  %02d:%02d  |  D %d   •   Ronde %d",a,math.floor(seconds/60),seconds%60,d,n)
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local dead = not h or h.Health<=0 or not player:GetAttribute("StrikeInRound")
+	status.Visible = phase ~= "Live" or dead
+	status.Text = phase == "Live" and "Menunggu ronde berikutnya..." or RS:GetAttribute("StrikeMessage") or "Menunggu pemain"
+	if phase ~= "Live" and phase ~= "Practice" then held = false end
+end
+for _,key in {"StrikePhase","StrikeTime","StrikeScoreA","StrikeScoreD","StrikeRound","StrikeMessage"} do
+	RS:GetAttributeChangedSignal(key):Connect(updateRound)
+end
+player:GetAttributeChangedSignal("StrikeInRound"):Connect(updateRound)
+task.spawn(function()
+	while gui.Parent do updateRound() task.wait(0.25) end
 end)
