@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.27 - FPS Controller
+-- PROJECT STRIKE v0.9.28 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -387,7 +387,35 @@ local spearClips={
 	}
 }
 local function meleePose(t,variant)
-	return samplePose(spearClips[variant] or spearClips[1],math.clamp(t,0,0.61))
+	local frames=spearClips[variant] or spearClips[1]
+	t=math.clamp(t,0,0.61)
+	-- Continuous velocity across intermediate keyframes, with zero
+	-- velocity at both ends. Interpolate the cosmetic Y/Z and pitch channels.
+	local function channels(cf)
+		local pitch=cf:ToOrientation()
+		return Vector3.new(cf.Position.Y,cf.Position.Z,pitch)
+	end
+	for i=2,#frames do
+		if t<=frames[i][1] then
+			local a,b=frames[i-1],frames[i]
+			local duration=b[1]-a[1]
+			local u=(t-a[1])/duration
+			local p,q=channels(a[2]),channels(b[2])
+			local m0,m1=Vector3.zero,Vector3.zero
+			if i>2 then
+				local prev=frames[i-2]
+				m0=(q-channels(prev[2]))/(b[1]-prev[1])
+			end
+			if i<#frames then
+				local nextFrame=frames[i+1]
+				m1=(channels(nextFrame[2])-p)/(nextFrame[1]-a[1])
+			end
+			local u2,u3=u*u,u*u*u
+			local v=p*(2*u3-3*u2+1)+m0*duration*(u3-2*u2+u)+q*(-2*u3+3*u2)+m1*duration*(u3-u2)
+			return CFrame.new(0,v.X,v.Y)*CFrame.Angles(math.clamp(v.Z,-0.3,0.3),0,0)
+		end
+	end
+	return CFrame.new()
 end
 local reloadPoses={
 	{0,CFrame.new()},
@@ -642,11 +670,13 @@ local magazinePose=CFrame.new()
 local handBlend=0
 local slideCameraBlend=0
 local spearSway=CFrame.new()
+local spearRunBlend=0
+local spearMotion=CFrame.new()
 gun.OnClientEvent:Connect(function(kind,position,weapon)
 	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
 		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
 			meleeImpact=time()
-			meleeHold=0.035
+			meleeHold=0.018
 		end
 		local p=Instance.new("Part")
 		p.Name="StrikeSpearImpact"
@@ -750,11 +780,15 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local attackWeight=1-ease((elapsed-0.50)/0.11)
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
-			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*meleePose(elapsed,meleeVariant)
+			spearRunBlend+=(run-spearRunBlend)*(1-math.exp(-dt*12))
+			spearMotion=spearMotion:Lerp(meleePose(elapsed,meleeVariant),1-math.exp(-dt*36))
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob*(1-attackWeight)+idle-0.35*equip-0.12*spearRunBlend,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*spearMotion
 			spearRibbon.Enabled=false
 		else
 			spearRibbon.Enabled=false
 			spearSway=CFrame.new()
+			spearRunBlend=0
+			spearMotion=CFrame.new()
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -795,6 +829,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		spearRibbon.Enabled=false
 		spearRibbon:Clear()
 		spearSway=CFrame.new()
+		spearRunBlend=0
+		spearMotion=CFrame.new()
 		flash.Transparency=1
 		flashLight.Enabled=false
 		flashEnd=-100
