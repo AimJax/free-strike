@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.6 - FPS Controller
+-- PROJECT STRIKE v0.7 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -392,3 +392,41 @@ task.spawn(function()
 	while gui.Parent do updateShop() task.wait(0.25) end
 end)
 updateShop()
+
+-- Foundry location indicator, calculated from the local character.
+local locationHud = Instance.new("TextLabel")
+locationHud.Name = "LocationHUD"
+locationHud.Position = UDim2.new(0.025,0,0.19,0)
+locationHud.Size = UDim2.new(0.22,0,0,32)
+locationHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+locationHud.BackgroundTransparency = 0.15
+locationHud.TextColor3 = Color3.fromRGB(125,235,215)
+locationHud.TextScaled = true
+locationHud.Font = Enum.Font.GothamBold
+locationHud.Parent = gui
+local lc = Instance.new("UICorner")
+lc.CornerRadius = UDim.new(0,6)
+lc.Parent = locationHud
+local ls = Instance.new("UITextSizeConstraint")
+ls.MaxTextSize = 16
+ls.Parent = locationHud
+task.spawn(function()
+	while gui.Parent do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		locationHud.Visible = root ~= nil and h ~= nil and h.Health > 0
+		if root then
+			local x,z = root.Position.X,root.Position.Z
+			local name = "Mid"
+			if math.abs(x+43)<=10 and math.abs(z+38)<=10 then name="Site A"
+			elseif math.abs(x-43)<=10 and math.abs(z+38)<=10 then name="Site B"
+			elseif z>=51 then name="Attacker Spawn"
+			elseif z<=-53 then name="Defender Spawn"
+			elseif z<=-33 and math.abs(x)<32 then name="Rotation"
+			elseif x < -33 then name="A Main"
+			elseif x > 33 then name="B Main" end
+			locationHud.Text = "FOUNDRY | "..name
+		end
+		task.wait(0.25)
+	end
+end)
