@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.32 - FPS Controller
+-- PROJECT STRIKE v0.9.33 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -159,7 +159,7 @@ local function fire()
 		meleeStart=time()
 		meleeImpact=-100
 		meleeHold=0
-		meleeVariant=meleeVariant%3+1
+		meleeVariant=meleeVariant%4+1
 	elseif predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
 	-- Local feedback is immediate; server owns damage and ammo.
@@ -390,7 +390,15 @@ local knifeClips={
 		{0.25,Vector3.new(0,-0.25,-0.20),Vector3.new(-0.44,0,-0.12)},
 		{0.37,Vector3.new(0,-0.18,0.04),Vector3.new(-0.20,0,0)},
 		{0.61,Vector3.zero,Vector3.zero}
+	},
+	{
+		{0,Vector3.zero,Vector3.zero},
+		{0.13,Vector3.new(0,0.04,0.10),Vector3.new(0.08,0,0)},
+		{0.25,Vector3.new(0,0.04,-0.30),Vector3.new(-0.08,0,0)},
+		{0.36,Vector3.new(0,0,-0.22),Vector3.new(-0.04,0,0)},
+		{0.61,Vector3.zero,Vector3.zero}
 	}
+
 }
 local function meleePose(t,variant)
 	local frames=knifeClips[variant] or knifeClips[1]
