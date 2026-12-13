@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.3 - Foundry
+-- PROJECT STRIKE v0.9.6 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -124,6 +124,10 @@ local sprint = Instance.new("RemoteEvent")
 sprint.Name = "StrikeSprint"
 sprint.Parent = ReplicatedStorage
 local last = {}
+local sliding, slideReady, sprinting = {}, {}, {}
+local slide = Instance.new("RemoteEvent")
+slide.Name="StrikeSlide"
+slide.Parent=ReplicatedStorage
 local phase = "Waiting"
 local liveDeadline = 0
 local roundEpoch = 0
@@ -158,6 +162,17 @@ local function loadForRound(player)
 		if not ok then warn("[STRIKE] Spawn failed: "..tostring(err)) end
 	end)
 end
+local function stopSlide(p)
+	local s=sliding[p]
+	if not s then return end
+	sliding[p]=nil
+	if p.Parent==Players then p:SetAttribute("StrikeSliding",false) end
+	if s.root.Parent and s.h.Health>0 then
+		s.h.WalkSpeed=(phase=="Live" or phase=="Practice") and (sprinting[p] and 23 or 16) or 0
+		s.h.AutoRotate=s.autoRotate
+		pcall(function() s.root:SetNetworkOwnershipAuto() end)
+	end
+end
 local function setup(player)
 	local a, d = #attackers:GetPlayers(), #defenders:GetPlayers()
 	if a >= 5 and d >= 5 then
@@ -177,6 +192,11 @@ local function setup(player)
 		v.Parent = stats
 	end
 	local function characterAdded(character)
+		stopSlide(player)
+		sprinting[player]=nil
+		slideReady[player]=0
+		player:SetAttribute("StrikeSliding",false)
+		player:SetAttribute("StrikeSlideReady",0)
 		local h = character:WaitForChild("Humanoid", 10)
 		if not h or player.Character ~= character then return end
 		h.WalkSpeed = 16
@@ -194,6 +214,7 @@ local function setup(player)
 			root.Anchored = phase == "Prep" or phase == "Result"
 		end
 		h.Died:Connect(function()
+			stopSlide(player)
 			if roster[player] and phase == "Live" then stats.Deaths.Value += 1 end
 		end)
 	end
@@ -207,14 +228,58 @@ local function setup(player)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do setup(player) end
-Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil credits[player] = nil agentChoice[player]=nil abilityReady[player]=nil end)
+Players.PlayerRemoving:Connect(function(player) stopSlide(player) sliding[player]=nil slideReady[player]=nil sprinting[player]=nil last[player] = nil roster[player] = nil loading[player] = nil credits[player] = nil agentChoice[player]=nil abilityReady[player]=nil end)
 sprint.OnServerEvent:Connect(function(player, enabled)
 	if typeof(enabled) ~= "boolean" or (phase ~= "Live" and phase ~= "Practice") or not roster[player] then return end
 	local now = time()
 	if enabled and last[player] and now-last[player] < 0.1 then return end
 	last[player] = now
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if h and h.Health > 0 then h.WalkSpeed = enabled and 23 or 16 end
+	if h and h.Health > 0 then
+		sprinting[player]=enabled
+		if not sliding[player] then h.WalkSpeed = enabled and 23 or 16 end
+	end
+end)
+-- Short arcade slide; server owns movement while active.
+slide.OnServerEvent:Connect(function(p)
+	if not roster[p] or (phase~="Live" and phase~="Practice") or not sprinting[p] or sliding[p] then return end
+	local now=Workspace:GetServerTimeNow()
+	if now<(slideReady[p] or 0) then return end
+	local char=p.Character
+	local h=char and char:FindFirstChildOfClass("Humanoid")
+	local root=char and char:FindFirstChild("HumanoidRootPart")
+	if not h or h.Health<=0 or not root or root.Anchored or h.FloorMaterial==Enum.Material.Air then return end
+	local v=root.AssemblyLinearVelocity
+	local dir=Vector3.new(v.X,0,v.Z)
+	if dir.Magnitude<12 then return end
+	dir=dir.Unit
+	local s={root=root,h=h,autoRotate=h.AutoRotate}
+	sliding[p]=s
+	slideReady[p]=now+3
+	p:SetAttribute("StrikeSlideReady",now+3)
+	p:SetAttribute("StrikeSliding",true)
+	h.AutoRotate=false
+	h.WalkSpeed=0
+	pcall(function() root:SetNetworkOwner(nil) end)
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={char}
+	params.RespectCanCollide=true
+	local started=time()
+	while sliding[p]==s and time()-started<0.65 do
+		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored or h.FloorMaterial==Enum.Material.Air then break end
+		local speed=32-16*math.clamp((time()-started)/0.65,0,1)
+		if Workspace:Blockcast(root.CFrame,Vector3.new(2.4,3,2.4),dir*2.5,params) then break end
+		root.AssemblyLinearVelocity=dir*speed+Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
+		task.wait()
+	end
+	if sliding[p]==s then
+		if root.Parent then
+			local vel=root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity=Vector3.new(0,vel.Y,0)
+		end
+		stopSlide(p)
+	end
 end)
 print("[PROJECT STRIKE] Arena Ready!")
 
@@ -636,6 +701,7 @@ local function aliveCounts()
 end
 local function freeze(enabled)
 	for p in pairs(roster) do
+		if enabled then sprinting[p]=nil stopSlide(p) end
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		if h and h.Health > 0 then
 			h.WalkSpeed = enabled and 0 or 16
