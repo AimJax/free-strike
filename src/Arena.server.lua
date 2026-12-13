@@ -1,6 +1,7 @@
--- PROJECT STRIKE v0.3 - Training Arena
+-- PROJECT STRIKE v0.4 - Training Arena
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+Players.CharacterAutoLoads = false
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local map = Instance.new("Model")
 map.Name = "StrikeArena"
@@ -67,6 +68,19 @@ local sprint = Instance.new("RemoteEvent")
 sprint.Name = "StrikeSprint"
 sprint.Parent = ReplicatedStorage
 local last = {}
+local phase = "Waiting"
+local roster = {}
+local loading = {}
+local scoreA, scoreD, roundNumber = 0, 0, 0
+local function loadForRound(player)
+	if loading[player] or player.Parent ~= Players then return end
+	loading[player] = true
+	task.spawn(function()
+		local ok, err = pcall(function() player:LoadCharacterAsync() end)
+		loading[player] = nil
+		if not ok then warn("[STRIKE] Spawn failed: "..tostring(err)) end
+	end)
+end
 local function setup(player)
 	local a, d = #attackers:GetPlayers(), #defenders:GetPlayers()
 	if a >= 5 and d >= 5 then
@@ -92,20 +106,25 @@ local function setup(player)
 		local root = character:WaitForChild("HumanoidRootPart",10)
 		if root and player.Character == character then
 			local p = player.RespawnLocation
-			if p then character:PivotTo(p.CFrame + Vector3.new(0,4,0)) end
+			if p then
+				local index = table.find(player.Team:GetPlayers(),player) or 1
+				character:PivotTo(p.CFrame + Vector3.new((index-3)*4,4,0))
+			end
+			h.WalkSpeed = phase == "Prep" and 0 or 16
 		end
 		h.Died:Connect(function()
-			stats.Deaths.Value += 1
+			if roster[player] and phase == "Live" then stats.Deaths.Value += 1 end
 		end)
 	end
 	player.CharacterAdded:Connect(characterAdded)
 	if player.Character then task.spawn(characterAdded, player.Character) end
+	player:SetAttribute("StrikeInRound",false)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do setup(player) end
-Players.PlayerRemoving:Connect(function(player) last[player] = nil end)
+Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil end)
 sprint.OnServerEvent:Connect(function(player, enabled)
-	if typeof(enabled) ~= "boolean" then return end
+	if typeof(enabled) ~= "boolean" or (phase ~= "Live" and phase ~= "Practice") or not roster[player] then return end
 	local now = time()
 	if enabled and last[player] and now-last[player] < 0.1 then return end
 	last[player] = now
@@ -170,7 +189,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	local character = player.Character
 	local h = character and character:FindFirstChildOfClass("Humanoid")
 	local head = character and character:FindFirstChild("Head")
-	if not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
+	if not roster[player] or not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
 	local config = guns[s.weapon]
 	local now = time()
 	if action == "Equip" then
@@ -195,6 +214,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 			sync(player,s)
 		end)
 	elseif action == "Fire" then
+		if not roster[player] or (phase ~= "Live" and phase ~= "Practice") then return end
 		if typeof(value) ~= "Vector3" or not (value.Magnitude > 0.99 and value.Magnitude < 1.01) then return end
 		if s.reloading or s.ammo[s.weapon] <= 0 or now-s.lastShot < config.Interval or now-s.lastSwitch < 0.25 then return end
 		s.lastShot = now
@@ -225,7 +245,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 			local model = hit.Instance:FindFirstAncestorOfClass("Model")
 			local victim = model and Players:GetPlayerFromCharacter(model)
 			local victimHumanoid = victim and model:FindFirstChildOfClass("Humanoid")
-			if victim and victim ~= player and not victim.Neutral and victim.Team and victim.Team ~= player.Team and victimHumanoid and victimHumanoid.Health > 0 then
+			if phase == "Live" and victim and roster[victim] and victim ~= player and not victim.Neutral and victim.Team and victim.Team ~= player.Team and victimHumanoid and victimHumanoid.Health > 0 then
 				local before = victimHumanoid.Health
 				victimHumanoid:TakeDamage(config.Damage)
 				if victimHumanoid.Health < before then
@@ -263,3 +283,113 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	end
 end)
 print("[PROJECT STRIKE] Gun System Ready!")
+
+-- Round lifecycle. Solo practice remains available without a second player.
+local ROUND_TIME, PREP_TIME, WIN_SCORE = 90, 8, 5
+local function publish(name, seconds, message)
+	phase = name
+	ReplicatedStorage:SetAttribute("StrikePhase",name)
+	ReplicatedStorage:SetAttribute("StrikeTime",seconds)
+	ReplicatedStorage:SetAttribute("StrikeMessage",message or "")
+	ReplicatedStorage:SetAttribute("StrikeScoreA",scoreA)
+	ReplicatedStorage:SetAttribute("StrikeScoreD",scoreD)
+	ReplicatedStorage:SetAttribute("StrikeRound",roundNumber)
+end
+local function hasBoth()
+	return #attackers:GetPlayers()>0 and #defenders:GetPlayers()>0
+end
+local function aliveCounts()
+	local a,d = 0,0
+	for p in pairs(roster) do
+		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if p.Parent == Players and h and h.Health > 0 then
+			if p.Team == attackers then a += 1 elseif p.Team == defenders then d += 1 end
+		end
+	end
+	return a,d
+end
+local function freeze(enabled)
+	for p in pairs(roster) do
+		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if h and h.Health > 0 then
+			h.WalkSpeed = enabled and 0 or 16
+			h:SetStateEnabled(Enum.HumanoidStateType.Jumping,not enabled)
+			local root = p.Character:FindFirstChild("HumanoidRootPart")
+			if root then root.Anchored = enabled end
+		end
+	end
+end
+local function clearRoster()
+	freeze(false)
+	for p in pairs(roster) do
+		if p.Parent == Players then p:SetAttribute("StrikeInRound",false) end
+	end
+	roster = {}
+end
+while true do
+	if not hasBoth() then
+		publish("Practice",0,"Latihan | Menunggu lawan")
+		for _,p in Players:GetPlayers() do
+			if p.Team == attackers or p.Team == defenders then
+				roster[p] = true
+				p:SetAttribute("StrikeInRound",true)
+				local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+				if not h or h.Health <= 0 then loadForRound(p) end
+			end
+		end
+		task.wait(1)
+		continue
+	end
+	clearRoster()
+	roundNumber += 1
+	publish("Prep",PREP_TIME,"Persiapan")
+	for _,p in Players:GetPlayers() do
+		if p.Team == attackers or p.Team == defenders then
+			roster[p] = true
+			p:SetAttribute("StrikeInRound",true)
+		end
+	end
+	-- Wait for any earlier practice spawn before requesting fresh characters.
+	local startDeadline = time()+12
+	while next(loading) and time()<startDeadline do task.wait(0.1) end
+	for p in pairs(roster) do loadForRound(p) end
+	local deadline = time()+15
+	while next(loading) and time()<deadline do task.wait(0.1) end
+	for p in pairs(roster) do
+		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if loading[p] or not h or h.Health<=0 then
+			roster[p] = nil
+			p:SetAttribute("StrikeInRound",false)
+		end
+	end
+	freeze(true)
+	for t = PREP_TIME,1,-1 do
+		publish("Prep",t,"Persiapan")
+		task.wait(1)
+	end
+	local a,d = aliveCounts()
+	local winner
+	if a>0 and d>0 and hasBoth() then
+		freeze(false)
+		local endAt = time()+ROUND_TIME
+		while true do
+			a,d = aliveCounts()
+			if a==0 or d==0 then
+				if a>0 then winner="Attackers" elseif d>0 then winner="Defenders" end
+				break
+			end
+			local remaining = math.ceil(endAt-time())
+			if remaining<=0 then winner="Defenders" break end
+			publish("Live",remaining,"Bertahan!")
+			task.wait(0.25)
+		end
+	end
+	freeze(true)
+	if winner=="Attackers" then scoreA+=1 elseif winner=="Defenders" then scoreD+=1 end
+	local message = winner and (winner.." menang ronde!") or "Ronde dibatalkan / seri"
+	local matchOver = scoreA>=WIN_SCORE or scoreD>=WIN_SCORE
+	if matchOver then message=winner.." menang pertandingan!" end
+	for t = 5,1,-1 do publish("Result",t,message) task.wait(1) end
+	clearRoster()
+	if matchOver then scoreA,scoreD,roundNumber=0,0,0 end
+end
