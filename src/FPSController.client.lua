@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.26 - FPS Controller
+-- PROJECT STRIKE v0.9.27 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -127,7 +127,7 @@ local recoilTarget = 0
 local kick = 0
 local lastVisualShot = -100
 local meleeStart=-100
-local meleeSide=-1
+local meleeVariant=0
 local meleeImpact=-100
 local meleeHold=0
 local aiming = false
@@ -159,7 +159,7 @@ local function fire()
 		meleeStart=time()
 		meleeImpact=-100
 		meleeHold=0
-		meleeSide=-meleeSide
+		meleeVariant=meleeVariant%3+1
 	elseif predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
 	-- Local feedback is immediate; server owns damage and ammo.
@@ -233,7 +233,7 @@ bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyC
 bind("StrikeMelee","Tombak",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
 player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 meleeImpact=-100 meleeHold=0 end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=-1 meleeImpact=-100 meleeHold=0 end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeVariant=0 meleeImpact=-100 meleeHold=0 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -358,16 +358,36 @@ end
 -- local Y/Z plane; no lateral translation or yaw during the slash.
 -- Cosmetic vertical animation: no yaw or roll, and modest pitch only.
 -- Original arcade viewmodel motion along the camera's forward axis.
-local function meleePose(t,side)
-	local frames={
+-- Three original, cosmetic FPS viewmodel clips. They share the existing
+-- arcade attack event; animation does not alter hit range or damage.
+local spearClips={
+	{
 		{0,CFrame.new()},
-		{0.10,CFrame.new(0,0.015,0.16)},
-		{0.23,CFrame.new(0,0,-0.38)},
-		{0.32,CFrame.new(0,0,-0.32)},
-		{0.46,CFrame.new(0,0,-0.08)},
+		{0.09,CFrame.new(0,0.035,0.18)},
+		{0.19,CFrame.new(0,0,-0.48)},
+		{0.28,CFrame.new(0,0,-0.38)},
+		{0.45,CFrame.new(0,0,-0.07)},
+		{0.61,CFrame.new()}
+	},
+	{
+		{0,CFrame.new()},
+		{0.12,CFrame.new(0,0.24,0.12)*CFrame.Angles(0.23,0,0)},
+		{0.23,CFrame.new(0,-0.19,-0.32)*CFrame.Angles(-0.17,0,0)},
+		{0.34,CFrame.new(0,-0.15,-0.18)*CFrame.Angles(-0.12,0,0)},
+		{0.50,CFrame.new(0,-0.025,0.02)},
+		{0.61,CFrame.new()}
+	},
+	{
+		{0,CFrame.new()},
+		{0.08,CFrame.new(0,-0.16,0.10)*CFrame.Angles(-0.16,0,0)},
+		{0.19,CFrame.new(0,0.17,-0.36)*CFrame.Angles(0.17,0,0)},
+		{0.32,CFrame.new(0,0.13,-0.20)*CFrame.Angles(0.09,0,0)},
+		{0.49,CFrame.new(0,0.02,0.025)},
 		{0.61,CFrame.new()}
 	}
-	return samplePose(frames,math.clamp(t,0,0.61))
+}
+local function meleePose(t,variant)
+	return samplePose(spearClips[variant] or spearClips[1],math.clamp(t,0,0.61))
 end
 local reloadPoses={
 	{0,CFrame.new()},
@@ -707,7 +727,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		lastCamera,lastBase=camera,camera.CFrame
 		local impactAge=time()-meleeImpact
 		local impact=melee and math.exp(-impactAge*23)*math.sin(math.min(impactAge*65,math.pi)) or 0
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact*meleeSide,0,math.rad(-1.5)*slideCameraBlend)
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact,0,math.rad(-1.5)*slideCameraBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
@@ -730,7 +750,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local attackWeight=1-ease((elapsed-0.50)/0.11)
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
-			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*meleePose(elapsed,meleeSide)
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*meleePose(elapsed,meleeVariant)
 			spearRibbon.Enabled=false
 		else
 			spearRibbon.Enabled=false
@@ -745,7 +765,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			end
 			v.part.CFrame=cf*offset
 		end
-		local rightHand=cf*(melee and CFrame.new(0.03,-0.04,0.65) or CFrame.new(0.06,-0.27,0.19))
+		local rightHand=cf*(melee and CFrame.new(0.03,-0.04,0.58) or CFrame.new(0.06,-0.27,0.19))
 		local support=rifle and CFrame.new(-0.09,-0.18,-0.56) or CFrame.new(-0.10,-0.27,0.15)
 		local selectedMag=rifle and rifleMagazine or pistolMagazine
 		local grip=cf*support
