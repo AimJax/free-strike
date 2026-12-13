@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.7 — FOUNDRY map, FPS controller, weapons, teams, rounds, objective dan economy. Target akhir: tactical FPS 5v5 original.
+V0.9 — FOUNDRY tactical FPS prototype with agents, economy, rounds and objectives.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -51,3 +51,14 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - Industrial palette, lighting, route signs and location HUD. Decorative parts do not collide or block raycasts.
 - Practice targets hidden and noninteractive outside solo practice; delayed target reset respects current phase.
 - Replace both scripts. Test all routes, spawn access, sites, objective interactions, multiplayer target visibility and performance. Map balance, visual quality and runtime not verified in Studio.
+
+## v0.9 — Polishing
+- Procedural multi-part first-person models, reload motion, walking bob and server-confirmed shot recoil.
+- Four-entry kill feed and teammate spectator (N); overhead fallback if no living teammate.
+- Explicit buy phase gate, objective deadline and server line-of-sight checks; spawn protection disabled; shop mouse input fix.
+- Audio assets, custom character models, full anti-cheat and runtime verification still pending. Spectator is client-side and not a security boundary.
+- Replace both scripts; run full solo and multiplayer regression before publishing.
+
+## v0.8 — Agents
+- Phantom smoke, Volt dash, Pulse self-heal, Echo flash; Z/X/C/V selection in preparation or practice, Q ability; server cooldowns.
+- Prototype abilities and avatar models; Studio testing pending.
