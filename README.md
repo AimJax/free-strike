@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.3 — FPS controller, training arena, Gun System dan Team System. Target akhir: tactical FPS 5v5 original.
+V0.4 — FPS controller, weapons, teams dan Round System. Target akhir: tactical FPS 5v5 original.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -8,7 +8,7 @@ V0.3 — FPS controller, training arena, Gun System dan Team System. Target akhi
 4. F5 (Play), bukan Run. Cek arena, crosshair, HP, WASD, mouse, Shift untuk sprint dan Space untuk lompat.
 5. Shift+F5 untuk stop. Simpan project.
 
-Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Tim dan damage antarlawan tersedia; ronde dan objective 5v5 belum tersedia. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
+Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Tim dan ronde tersedia; objective plant/defuse belum tersedia. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
 
 ## v0.2 — Gun System
 - Rifle 30 ammo, pistol 12 ammo; server validates equipped weapon, magazine, reload, fire interval and raycast from character head.
@@ -24,3 +24,10 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - Team roster HUD and existing training targets/weapons retained.
 - Test with Server & Clients (2–3 clients): opposing teams, same-team damage blocked, enemy hit and kill, respawn, scoreboard. Spawn protection and mobile UI need runtime verification.
 - No round system or objectives yet. Studio runtime not verified.
+
+## v0.4 — Round System
+- Solo practice when opposing team unavailable; rounds require both teams.
+- 8s preparation, 90s combat, 5s results, first to five round wins. Defenders win on timeout; elimination decides otherwise.
+- Manual character spawning, one life per round, late joiners wait for next round, server gates firing by round membership and phase.
+- Score, timer and round HUD. No spectator camera or plant/defuse yet.
+- Replace both scripts. Test two clients: prep freeze, elimination, no immediate respawn, next-round reset, timeout and score reset. Studio runtime not verified.
