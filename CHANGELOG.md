@@ -1,4 +1,11 @@
 # Changelog
+## v0.4 — Round System
+- Solo practice when opposing team unavailable; rounds require both teams.
+- 8s preparation, 90s combat, 5s results, first to five round wins. Defenders win on timeout; elimination decides otherwise.
+- Manual character spawning, one life per round, late joiners wait for next round, server gates firing by round membership and phase.
+- Score, timer and round HUD. No spectator camera or plant/defuse yet.
+- Replace both scripts. Test two clients: prep freeze, elimination, no immediate respawn, next-round reset, timeout and score reset. Studio runtime not verified.
+
 ## v0.3 — Team System
 - Balanced assignment on join, up to five players per team; excess players rejected. Set Roblox experience server capacity to 10 separately.
 - Attackers and Defenders team spawns; enemy-only PvP damage, no friendly fire; Kills and Deaths leaderstats; normal automatic respawn.
