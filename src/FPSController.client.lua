@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.14 - FPS Controller
+-- PROJECT STRIKE v0.9.15 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -311,6 +311,17 @@ local function drawBullet(origin,endpoint)
 	bullet.CastShadow=false
 	bullet.CFrame=CFrame.lookAt(origin,origin+direction)
 	bullet.Parent=workspace
+	local spark=Instance.new("ParticleEmitter")
+	spark.Name="BulletSpark"
+	spark.Texture="rbxasset://textures/particles/sparkles_main.dds"
+	spark.Rate=22
+	spark.Speed=NumberRange.new(0.5,1.5)
+	spark.Lifetime=NumberRange.new(0.025,0.05)
+	spark.Size=NumberSequence.new(0.045)
+	spark.Color=ColorSequence.new(Color3.fromRGB(255,203,112))
+	spark.LightEmission=1
+	spark.LockedToPart=true
+	spark.Parent=bullet
 	local duration=math.clamp(length/420,0.025,0.6)
 	local tween=TweenServiceBullet:Create(bullet,TweenInfo.new(duration,Enum.EasingStyle.Linear),{CFrame=CFrame.lookAt(endpoint,endpoint+direction)})
 	tween.Completed:Once(function() bullet:Destroy() end)
@@ -321,17 +332,29 @@ end
 local flashLight=Instance.new("PointLight")
 flashLight.Name="MuzzleLight"
 flashLight.Color=Color3.fromRGB(255,187,92)
-flashLight.Brightness=1.8
+flashLight.Brightness=3
 flashLight.Range=7
 flashLight.Enabled=false
 flashLight.Parent=flash
+local muzzleSpark=Instance.new("ParticleEmitter")
+muzzleSpark.Name="MuzzleSpark"
+muzzleSpark.Texture="rbxasset://textures/particles/sparkles_main.dds"
+muzzleSpark.Rate=0
+muzzleSpark.Speed=NumberRange.new(3,7)
+muzzleSpark.Lifetime=NumberRange.new(0.04,0.08)
+muzzleSpark.Size=NumberSequence.new(0.08)
+muzzleSpark.Color=ColorSequence.new(Color3.fromRGB(255,195,90))
+muzzleSpark.LightEmission=1
+muzzleSpark.SpreadAngle=Vector2.new(35,35)
+muzzleSpark.EmissionDirection=Enum.NormalId.Front
+muzzleSpark.Parent=flash
 local flashEnd=-100
 local function updateMuzzle(muzzle)
 	local remaining=math.max(0,flashEnd-time())
 	local active=remaining>0
 	flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.14)
-	flash.Size=Vector3.new(0.38,0.38,0.58)*(0.65+0.35*math.clamp(remaining/0.045,0,1))
-	flash.Transparency=active and 0.1 or 1
+	flash.Size=Vector3.new(0.45,0.45,0.65)
+	flash.Transparency=active and 0 or 1
 	flashLight.Enabled=active
 end
 predictShot=function(ray,rifle)
@@ -358,6 +381,7 @@ predictShot=function(ray,rifle)
 	shotAnim=1
 	flashEnd=time()+0.045
 	updateMuzzle(muzzle)
+	muzzleSpark:Emit(4)
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
