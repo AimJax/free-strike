@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.5 - Training Arena
+-- PROJECT STRIKE v0.6 - Training Arena
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -72,6 +72,12 @@ local phase = "Waiting"
 local roster = {}
 local loading = {}
 local scoreA, scoreD, roundNumber = 0, 0, 0
+local credits = {}
+local START_CREDITS, MAX_CREDITS = 800, 9000
+local function setCredits(p, value)
+	credits[p] = math.clamp(value,0,MAX_CREDITS)
+	if p.Parent == Players then p:SetAttribute("StrikeCredits",credits[p]) end
+end
 local function loadForRound(player)
 	if loading[player] or player.Parent ~= Players then return end
 	loading[player] = true
@@ -118,11 +124,12 @@ local function setup(player)
 	end
 	player.CharacterAdded:Connect(characterAdded)
 	if player.Character then task.spawn(characterAdded, player.Character) end
+	setCredits(player,START_CREDITS)
 	player:SetAttribute("StrikeInRound",false)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do setup(player) end
-Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil end)
+Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil credits[player] = nil end)
 sprint.OnServerEvent:Connect(function(player, enabled)
 	if typeof(enabled) ~= "boolean" or (phase ~= "Live" and phase ~= "Practice") or not roster[player] then return end
 	local now = time()
@@ -139,17 +146,19 @@ gun.Name = "StrikeGun"
 gun.Parent = ReplicatedStorage
 local guns = {
 	Pistol = {Magazine = 12, Damage = 25, Interval = 0.32, Reload = 1.4},
-	Rifle = {Magazine = 30, Damage = 20, Interval = 0.12, Reload = 2}
+	Rifle = {Magazine = 30, Damage = 20, Interval = 0.12, Reload = 2, Price = 2000}
 }
 local states = {}
 local function sync(player, s)
 	if player.Parent ~= Players then return end
+	player:SetAttribute("StrikeOwnRifle",s.owned.Rifle == true)
 	player:SetAttribute("StrikeWeapon", s.weapon)
 	player:SetAttribute("StrikeAmmo", s.ammo[s.weapon])
 	player:SetAttribute("StrikeReloading", s.reloading)
 end
 local function reset(player, character)
-	local s = {character = character, weapon = "Rifle", ammo = {Pistol = 12, Rifle = 30}, reloading = false, lastShot = -100, lastSwitch = -100}
+	local practice = phase == "Practice"
+	local s = {character = character, weapon = practice and "Rifle" or "Pistol", owned = {Pistol=true,Rifle=practice}, ammo = {Pistol = 12, Rifle = 30}, reloading = false, lastShot = -100, lastSwitch = -100}
 	states[player] = s
 	sync(player, s)
 end
@@ -192,8 +201,21 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	if not roster[player] or not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
 	local config = guns[s.weapon]
 	local now = time()
-	if action == "Equip" then
-		if typeof(value) ~= "string" or not guns[value] or s.weapon == value or now-s.lastSwitch < 0.25 then return end
+	if action == "Buy" then
+		if phase ~= "Prep" or value ~= "Rifle" then return end
+		if s.owned.Rifle then gun:FireClient(player,"Shop","Rifle sudah dimiliki") return end
+		local balance = credits[player] or 0
+		if balance < guns.Rifle.Price then gun:FireClient(player,"Shop","Credits tidak cukup") return end
+		setCredits(player,balance-guns.Rifle.Price)
+		s.owned.Rifle = true
+		s.weapon = "Rifle"
+		s.reloading = false
+		s.reloadToken = nil
+		s.lastSwitch = now
+		sync(player,s)
+		gun:FireClient(player,"Shop","Rifle dibeli!")
+	elseif action == "Equip" then
+		if typeof(value) ~= "string" or not guns[value] or not s.owned[value] or s.weapon == value or now-s.lastSwitch < 0.25 then return end
 		s.lastSwitch = now
 		s.weapon = value
 		s.reloading = false
@@ -254,6 +276,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 						local stats = player:FindFirstChild("leaderstats")
 						local kills = stats and stats:FindFirstChild("Kills")
 						if kills then kills.Value += 1 end
+						setCredits(player,(credits[player] or 0)+200)
 					end
 				end
 			end
@@ -285,7 +308,7 @@ end)
 print("[PROJECT STRIKE] Gun System Ready!")
 
 -- Round lifecycle. Solo practice remains available without a second player.
-local ROUND_TIME, PREP_TIME, WIN_SCORE = 90, 8, 5
+local ROUND_TIME, PREP_TIME, WIN_SCORE = 90, 20, 5
 -- Abstract in-game objective, no physical explosive simulation.
 local OBJECTIVE_TIME = 35
 local objective = {state="Idle", carrier=nil, deadline=0, site="", defused=false}
@@ -459,7 +482,7 @@ while true do
 				roster[p] = true
 				p:SetAttribute("StrikeInRound",true)
 				local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-				if not h or h.Health <= 0 then loadForRound(p) end
+				if not h or h.Health <= 0 then loadForRound(p) elseif states[p] and not states[p].owned.Rifle then states[p].owned.Rifle=true sync(p,states[p]) end
 			end
 		end
 		task.wait(1)
@@ -490,7 +513,7 @@ while true do
 	end
 	freeze(true)
 	for t = PREP_TIME,1,-1 do
-		publish("Prep",t,"Persiapan")
+		publish("Prep",t,"BUY PHASE | B untuk toko")
 		task.wait(1)
 	end
 	local a,d = aliveCounts()
@@ -524,10 +547,20 @@ while true do
 	clearObjective()
 	freeze(true)
 	if winner=="Attackers" then scoreA+=1 elseif winner=="Defenders" then scoreD+=1 end
+	if winner then
+		for p in pairs(roster) do
+			if p.Parent==Players then
+				setCredits(p,(credits[p] or 0)+((p.Team and p.Team.Name==winner) and 2000 or 1400))
+			end
+		end
+	end
 	local message = winner and (winner.." menang ronde!") or "Ronde dibatalkan / seri"
 	local matchOver = scoreA>=WIN_SCORE or scoreD>=WIN_SCORE
 	if matchOver then message=winner.." menang pertandingan!" end
 	for t = 5,1,-1 do publish("Result",t,message) task.wait(1) end
 	clearRoster()
-	if matchOver then scoreA,scoreD,roundNumber=0,0,0 end
+	if matchOver then
+		scoreA,scoreD,roundNumber=0,0,0
+		for _,p in Players:GetPlayers() do setCredits(p,START_CREDITS) end
+	end
 end
