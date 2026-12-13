@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.7 - Foundry
+-- PROJECT STRIKE v0.9.8 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -166,11 +166,12 @@ local function stopSlide(p)
 	local s=sliding[p]
 	if not s then return end
 	sliding[p]=nil
+	if s.motor then s.motor:Destroy() end
+	if s.attachment then s.attachment:Destroy() end
 	if p.Parent==Players then p:SetAttribute("StrikeSliding",false) end
 	if s.root.Parent and s.h.Health>0 then
 		s.h.WalkSpeed=(phase=="Live" or phase=="Practice") and (sprinting[p] and 23 or 16) or 0
 		s.h.AutoRotate=s.autoRotate
-		pcall(function() s.root:SetNetworkOwnershipAuto() end)
 	end
 end
 local function setup(player)
@@ -271,28 +272,40 @@ slide.OnServerEvent:Connect(function(p,requested)
 	slideReady[p]=now+3
 	p:SetAttribute("StrikeSlideReady",now+3)
 	p:SetAttribute("StrikeSliding",true)
-	h.AutoRotate=false
+	-- Keep the normal character network owner. A planar constraint blends
+	-- movement without repeated velocity overrides or ownership handoffs.
+	local attachment=Instance.new("Attachment")
+	attachment.Name="StrikeSlideAttachment"
+	attachment.Parent=root
+	local motor=Instance.new("LinearVelocity")
+	motor.Name="StrikeSlideMotor"
+	motor.Attachment0=attachment
+	motor.RelativeTo=Enum.ActuatorRelativeTo.World
+	motor.VelocityConstraintMode=Enum.VelocityConstraintMode.Plane
+	motor.PrimaryTangentAxis=Vector3.new(1,0,0)
+	motor.SecondaryTangentAxis=Vector3.new(0,0,1)
+	motor.MaxForce=root.AssemblyMass*100
+	motor.PlaneVelocity=Vector2.new(dir.X*28,dir.Z*28)
+	motor.Parent=root
+	s.attachment=attachment
+	s.motor=motor
 	h.WalkSpeed=0
-	pcall(function() root:SetNetworkOwner(nil) end)
-	root.AssemblyLinearVelocity=dir*32+Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances={char}
 	params.RespectCanCollide=true
 	local started=time()
-	while sliding[p]==s and time()-started<0.65 do
+	while sliding[p]==s and time()-started<0.8 do
 		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored then break end
 		if time()-started>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
-		local speed=32-16*math.clamp((time()-started)/0.65,0,1)
+		local t=math.clamp((time()-started)/0.8,0,1)
+		local finish=sprinting[p] and 23 or 16
+		local speed=finish+(30-finish)*(1-t)^2
 		if Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*2,params) then break end
-		root.AssemblyLinearVelocity=dir*speed+Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
-		task.wait()
+		motor.PlaneVelocity=Vector2.new(dir.X*speed,dir.Z*speed)
+		task.wait(0.05)
 	end
 	if sliding[p]==s then
-		if root.Parent then
-			local vel=root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity=Vector3.new(0,vel.Y,0)
-		end
 		stopSlide(p)
 	end
 end)
