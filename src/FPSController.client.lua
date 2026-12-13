@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.15 - FPS Controller
+-- PROJECT STRIKE v0.9.16 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -252,6 +252,66 @@ piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true
 local rifleMagazine=piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
 local pistolMagazine=piece("PistolMagazine",Vector3.new(0.16,0.12,0.19),CFrame.new(0,-0.44,0.17),trim)
 local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
+-- Stylized first-person sleeves and gloves, independent of the avatar rig.
+-- These are cosmetic keyframed props, not a physical weapon simulation.
+local sleeveColor=Color3.fromRGB(55,65,74)
+local gloveColor=Color3.fromRGB(34,39,45)
+local reloadProps={}
+local function prop(name,size,color)
+	local p=Instance.new("Part")
+	p.Name=name
+	p.Size=size
+	p.Color=color
+	p.Material=Enum.Material.SmoothPlastic
+	p.Anchored=true
+	p.CanCollide=false
+	p.CanTouch=false
+	p.CanQuery=false
+	p.CastShadow=false
+	p.Transparency=1
+	p.Parent=view
+	table.insert(reloadProps,p)
+	return p
+end
+local rightGlove=prop("RightGlove",Vector3.new(0.22,0.23,0.24),gloveColor)
+local rightSleeve=prop("RightSleeve",Vector3.new(0.24,0.24,0.65),sleeveColor)
+local leftGlove=prop("LeftGlove",Vector3.new(0.22,0.24,0.23),gloveColor)
+local leftSleeve=prop("LeftSleeve",Vector3.new(0.24,0.24,0.65),sleeveColor)
+local function placeArm(glove,sleeve,hand,elbow)
+	glove.CFrame=hand
+	local delta=hand.Position-elbow
+	local length=math.max(0.12,delta.Magnitude)
+	sleeve.Size=Vector3.new(0.24,0.24,length)
+	sleeve.CFrame=CFrame.lookAt((hand.Position+elbow)/2,hand.Position)
+	glove.Transparency=0
+	sleeve.Transparency=0
+end
+local function samplePose(frames,t)
+	for i=2,#frames do
+		if t<=frames[i][1] then
+			local a,b=frames[i-1],frames[i]
+			return a[2]:Lerp(b[2],ease((t-a[1])/(b[1]-a[1])))
+		end
+	end
+	return frames[#frames][2]
+end
+-- Artistic poses expressed in viewmodel space; smooth interpolation per frame.
+local reloadPoses={
+	{0,CFrame.new()},
+	{0.18,CFrame.new(-0.12,-0.18,0.05)*CFrame.Angles(-0.28,0,0.2)},
+	{0.44,CFrame.new(-0.20,-0.23,0.03)*CFrame.Angles(-0.33,0,0.35)},
+	{0.72,CFrame.new(-0.14,-0.16,0.03)*CFrame.Angles(-0.23,0,0.24)},
+	{1,CFrame.new()}
+}
+local magazinePoses={
+	{0,CFrame.new()},
+	{0.2,CFrame.new()},
+	{0.38,CFrame.new(-0.08,-0.44,0.03)},
+	{0.50,CFrame.new(-0.12,-0.58,0.08)},
+	{0.62,CFrame.new(-0.08,-0.40,0.03)},
+	{0.78,CFrame.new()},
+	{1,CFrame.new()}
+}
 piece("OpticBase",Vector3.new(0.19,0.07,0.28),CFrame.new(0,0.19,0.04),graphite,true)
 piece("OpticLeft",Vector3.new(0.045,0.18,0.16),CFrame.new(-0.09,0.31,0.04),graphite,true)
 piece("OpticRight",Vector3.new(0.045,0.18,0.16),CFrame.new(0.09,0.31,0.04),graphite,true)
@@ -389,6 +449,9 @@ gun.OnClientEvent:Connect(function(kind,a,b)
 end)
 local reloadBlend=0
 local magazineBlend=0
+local reloadPose=CFrame.new()
+local magazinePose=CFrame.new()
+local handBlend=0
 local slideCameraBlend=0
 -- Remove our previous cosmetic camera offset before Roblox updates its camera.
 RunService:BindToRenderStep("StrikeRecoilRestore",Enum.RenderPriority.Camera.Value-1,function()
@@ -424,6 +487,9 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	local mag=target==1 and ease((progress-0.18)/0.2)*(1-ease((progress-0.52)/0.2)) or 0
 	reloadBlend+=(pose-reloadBlend)*(1-math.exp(-dt*18))
 	magazineBlend+=(mag-magazineBlend)*(1-math.exp(-dt*22))
+	reloadPose=reloadPose:Lerp(target==1 and samplePose(reloadPoses,progress) or CFrame.new(),1-math.exp(-dt*22))
+	magazinePose=magazinePose:Lerp(target==1 and samplePose(magazinePoses,progress) or CFrame.new(),1-math.exp(-dt*26))
+	handBlend+=(magazineBlend-handBlend)*(1-math.exp(-dt*22))
 	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
 	local ads=visible and not sliding and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
 	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
@@ -437,15 +503,24 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
-		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(-0.12*reloadBlend,-reloadBlend*0.32+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.45+0.11*firePose,0,0.04*slideBlend+0.25*reloadBlend)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
 		for _,v in pieces do
 			v.part.Transparency=((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)) and 1 or 0
 			local offset=v.offset
 			if v.part==rifleMagazine or v.part==pistolMagazine then
-				offset=offset*CFrame.new(0,-0.48*magazineBlend,0.05*magazineBlend)*CFrame.Angles(0,0,0.18*magazineBlend)
+				offset=offset*magazinePose
 			end
 			v.part.CFrame=cf*offset
 		end
+		local rightHand=cf*CFrame.new(0.06,-0.27,0.19)
+		local support=rifle and CFrame.new(-0.09,-0.18,-0.56) or CFrame.new(-0.10,-0.27,0.15)
+		local selectedMag=rifle and rifleMagazine or pistolMagazine
+		local grip=cf*support
+		local magHand=selectedMag.CFrame*CFrame.new(-0.10,-0.06,0.04)
+		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
+		local leftHand=grip:Lerp(magHand,reach)
+		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
+		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
 		updateMuzzle(muzzle)
 		if pendingFire or (held and rifle) then
@@ -460,6 +535,10 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		shotAnim=0
 		reloadBlend=0
 		magazineBlend=0
+		reloadPose=CFrame.new()
+		magazinePose=CFrame.new()
+		handBlend=0
+		for _,p in reloadProps do p.Transparency=1 end
 		recoil=0
 		recoilTarget=0
 		kick=0
