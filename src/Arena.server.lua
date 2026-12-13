@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.1 - Foundry
+-- PROJECT STRIKE v0.9.2 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -316,32 +316,37 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		end)
 	elseif action == "Fire" then
 		if not roster[player] or (phase ~= "Live" and phase ~= "Practice") then return end
-		if typeof(value) ~= "Vector3" or not (value.Magnitude > 0.99 and value.Magnitude < 1.01) then return end
+		if typeof(value) ~= "table" then return end
+		local direction, cameraOrigin = value.direction, value.origin
+		if typeof(direction) ~= "Vector3" or not (direction.Magnitude > 0.99 and direction.Magnitude < 1.01) then return end
+		if typeof(cameraOrigin) ~= "Vector3" or not ((cameraOrigin-head.Position).Magnitude <= 2.5) then return end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {character}
+		local cameraOffset = cameraOrigin-head.Position
+		if cameraOffset.Magnitude > 0.05 and Workspace:Raycast(head.Position,cameraOffset,params) then return end
 		if s.reloading or s.ammo[s.weapon] <= 0 or now-s.lastShot < config.Interval or now-s.lastSwitch < 0.25 then return end
 		s.lastShot = now
 		s.ammo[s.weapon] -= 1
 		sync(player,s)
-		gun:FireClient(player,"Shot")
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = {character}
+		-- Camera ray defines the crosshair target; a second server ray
+		-- prevents the camera offset from bypassing solid cover.
 		local origin = head.Position
-		local hit = Workspace:Raycast(origin,value.Unit*250,params)
-		local endpoint = hit and hit.Position or origin+value.Unit*250
-		local length = (endpoint-origin).Magnitude
-		if length > 0.1 then
-			local tracer = Instance.new("Part")
-			tracer.Name = "StrikeTracer"
-			tracer.Size = Vector3.new(0.06,0.06,length)
-			tracer.CFrame = CFrame.lookAt((origin+endpoint)/2,endpoint)
-			tracer.Anchored = true
-			tracer.CanCollide = false
-			tracer.CanTouch = false
-			tracer.CanQuery = false
-			tracer.Material = Enum.Material.Neon
-			tracer.Color = Color3.fromRGB(255,220,100)
-			tracer.Parent = map
-			Debris:AddItem(tracer,0.07)
+		local cameraHit = Workspace:Raycast(cameraOrigin,direction.Unit*250,params)
+		local aimPoint = cameraHit and cameraHit.Position or cameraOrigin+direction.Unit*250
+		local toAim = aimPoint-origin
+		local hit = cameraHit
+		if toAim.Magnitude>0.01 then
+			local obstruction=Workspace:Raycast(origin,toAim,params)
+			if obstruction then hit=obstruction end
+		end
+		local endpoint = hit and hit.Position or aimPoint
+		-- The shooter draws from their local viewmodel muzzle, not the head.
+		gun:FireClient(player,"Shot",endpoint,s.weapon)
+		for _,observer in Players:GetPlayers() do
+			if observer~=player then
+				gun:FireClient(observer,"Tracer",origin,endpoint)
+			end
 		end
 		if hit then
 			local model = hit.Instance:FindFirstAncestorOfClass("Model")
