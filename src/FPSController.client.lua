@@ -615,7 +615,7 @@ for i,entry in choices do
 	b.TextScaled = true
 	b.Text = entry[1].." ["..entry[2].Name.."]"
 	b.Parent = panel
-	b.Activated:Connect(function() if not shopOpen then ability:FireServer("Select",entry[1]) end end)
+	b.Activated:Connect(function() if not shopOpen and not settingsOpen then ability:FireServer("Select",entry[1]) end end)
 end
 UIS.InputBegan:Connect(function(input,processed)
 	if processed or shopOpen or settingsOpen then return end
@@ -880,7 +880,7 @@ do
 	reset.Activated:Connect(function() hipSensitivity=1 adsSensitivity=0.65 refresh() end)
 	close.Activated:Connect(function() setSettings(false) end)
 	CAS:BindAction("StrikeSettings",function(_,state)
-		if state==Enum.UserInputState.Begin then setSettings(not settingsOpen) end
+		if state==Enum.UserInputState.Begin and not UIS:GetFocusedTextBox() then setSettings(not settingsOpen) end
 		return Enum.ContextActionResult.Sink
 	end,true,Enum.KeyCode.M)
 	CAS:SetTitle("StrikeSettings","Settings")
