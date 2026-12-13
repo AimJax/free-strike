@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.25 - FPS Controller
+-- PROJECT STRIKE v0.9.26 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -96,7 +96,7 @@ local round = Instance.new("UICorner")
 round.CornerRadius = UDim.new(0,8)
 round.Parent = ammo
 local function updateAmmo()
-	if player:GetAttribute("StrikeWeapon")=="Melee" then ammo.Text="Katana | ∞" return end
+	if player:GetAttribute("StrikeWeapon")=="Melee" then ammo.Text="Tombak Besi | ∞" return end
 	ammo.Text = (player:GetAttribute("StrikeWeapon") or "...").." | "..(player:GetAttribute("StrikeReloading") and "Reload..." or tostring(player:GetAttribute("StrikeAmmo") or 0))
 end
 for _, key in {"StrikeWeapon","StrikeAmmo","StrikeReloading"} do
@@ -230,7 +230,7 @@ end
 bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R,Enum.KeyCode.ButtonX)
 bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
-bind("StrikeMelee","Melee",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
+bind("StrikeMelee","Tombak",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
 player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 meleeImpact=-100 meleeHold=0 end)
 player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=-1 meleeImpact=-100 meleeHold=0 end)
@@ -265,39 +265,25 @@ piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true
 local rifleMagazine=piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
 local pistolMagazine=piece("PistolMagazine",Vector3.new(0.16,0.12,0.19),CFrame.new(0,-0.44,0.17),trim)
 local meleeParts={}
-local function katanaPiece(name,size,offset,color)
+local function spearPiece(name,size,offset,color)
 	local p=piece(name,size,offset,color)
+	p.Material=Enum.Material.Metal
 	meleeParts[p]=true
 	return p
 end
-katanaPiece("KatanaHandle",Vector3.new(0.16,0.16,0.48),CFrame.new(0,-0.02,0.24),Color3.fromRGB(40,35,42))
-for i=0,4 do
-	katanaPiece("HandleWrap",Vector3.new(0.17,0.17,0.035),CFrame.new(0,-0.02,0.08+i*0.075),Color3.fromRGB(130,91,53))
-end
-katanaPiece("KatanaGuard",Vector3.new(0.34,0.32,0.06),CFrame.new(0,-0.02,-0.025),Color3.fromRGB(175,137,65))
-for i=0,6 do
-	local z=-0.16-i*0.245
-	local y=0.012*i*i
-	local angle=math.atan((0.024*i)/0.245)
-	katanaPiece("KatanaBlade",Vector3.new(0.065,0.19,0.27),CFrame.new(0,y,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(190,205,219))
-	katanaPiece("KatanaEdge",Vector3.new(0.045,0.045,0.27),CFrame.new(0,y-0.075,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(235,242,250))
-end
-local katanaTip=katanaPiece("KatanaTip",Vector3.new(0.045,0.10,0.17),CFrame.new(0,0.53,-1.78)*CFrame.Angles(0.55,0,0),Color3.fromRGB(225,235,245))
-local katanaRibbon=Instance.new("Trail")
-local trailA=Instance.new("Attachment")
-local trailB=Instance.new("Attachment")
-trailA.Position=Vector3.new(0,0,-0.06)
-trailB.Position=Vector3.new(0,0,0.06)
-trailA.Parent=katanaTip
-trailB.Parent=katanaTip
-katanaRibbon.Attachment0=trailA
-katanaRibbon.Attachment1=trailB
-katanaRibbon.Color=ColorSequence.new(Color3.fromRGB(226,240,255))
-katanaRibbon.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.64),NumberSequenceKeypoint.new(1,1)})
-katanaRibbon.Lifetime=0.075
-katanaRibbon.MinLength=0.025
-katanaRibbon.Enabled=false
-katanaRibbon.Parent=katanaTip
+local shaft=spearPiece("IronSpearShaft",Vector3.new(2.9,0.11,0.11),CFrame.new(0,0,0.05)*CFrame.Angles(0,math.pi/2,0),Color3.fromRGB(100,107,116))
+shaft.Shape=Enum.PartType.Cylinder
+local grip=spearPiece("SpearGrip",Vector3.new(0.74,0.16,0.16),CFrame.new(0,0,0.32)*CFrame.Angles(0,math.pi/2,0),Color3.fromRGB(49,54,61))
+grip.Shape=Enum.PartType.Cylinder
+local head=spearPiece("SpearHead",Vector3.new(0.10,0.27,0.43),CFrame.new(0,0,-1.59),Color3.fromRGB(175,186,199))
+local spearTip=spearPiece("SpearTip",Vector3.new(0.10,0.22,0.25),CFrame.new(0,0,-1.92),Color3.fromRGB(205,214,225))
+local mesh=Instance.new("SpecialMesh")
+mesh.MeshType=Enum.MeshType.Wedge
+mesh.Parent=spearTip
+-- Retain the disabled cosmetic trail interface used by the equip reset.
+local spearRibbon=Instance.new("Trail")
+spearRibbon.Enabled=false
+spearRibbon.Parent=spearTip
 local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 -- Stylized first-person sleeves and gloves, independent of the avatar rig.
 -- These are cosmetic keyframed props, not a physical weapon simulation.
@@ -371,13 +357,14 @@ end
 -- Vertical screen-space katana animation. The blade stays in its own
 -- local Y/Z plane; no lateral translation or yaw during the slash.
 -- Cosmetic vertical animation: no yaw or roll, and modest pitch only.
+-- Original arcade viewmodel motion along the camera's forward axis.
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.12,CFrame.new(0,0.18*side,0.08)*CFrame.Angles(0.10*side,0,0)},
-		{0.18,CFrame.new(0,0.23*side,0.04)*CFrame.Angles(0.14*side,0,0)},
-		{0.30,CFrame.new(0,-0.29*side,-0.08)*CFrame.Angles(-0.14*side,0,0)},
-		{0.41,CFrame.new(0,-0.19*side,0.03)*CFrame.Angles(-0.09*side,0,0)},
+		{0.10,CFrame.new(0,0.015,0.16)},
+		{0.23,CFrame.new(0,0,-0.38)},
+		{0.32,CFrame.new(0,0,-0.32)},
+		{0.46,CFrame.new(0,0,-0.08)},
 		{0.61,CFrame.new()}
 	}
 	return samplePose(frames,math.clamp(t,0,0.61))
@@ -634,7 +621,7 @@ local reloadPose=CFrame.new()
 local magazinePose=CFrame.new()
 local handBlend=0
 local slideCameraBlend=0
-local katanaSway=CFrame.new()
+local spearSway=CFrame.new()
 gun.OnClientEvent:Connect(function(kind,position,weapon)
 	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
 		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
@@ -642,7 +629,7 @@ gun.OnClientEvent:Connect(function(kind,position,weapon)
 			meleeHold=0.035
 		end
 		local p=Instance.new("Part")
-		p.Name="StrikeKatanaImpact"
+		p.Name="StrikeSpearImpact"
 		p.Size=Vector3.new(0.1,0.1,0.1)
 		p.Position=position
 		p.Anchored=true
@@ -665,11 +652,11 @@ gun.OnClientEvent:Connect(function(kind,position,weapon)
 		Debris:AddItem(p,0.25)
 	end
 end)
-local katanaEquip=-100
+local spearEquip=-100
 player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function()
-	katanaEquip=time()
-	katanaRibbon.Enabled=false
-	katanaRibbon:Clear()
+	spearEquip=time()
+	spearRibbon.Enabled=false
+	spearRibbon:Clear()
 end)
 -- Remove our previous cosmetic camera offset before Roblox updates its camera.
 RunService:BindToRenderStep("StrikeRecoilRestore",Enum.RenderPriority.Camera.Value-1,function()
@@ -735,19 +722,19 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local elapsed=time()-meleeStart
 			local mouse=UIS:GetMouseDelta()
 			local swayGoal=CFrame.Angles(math.clamp(-mouse.Y*0.0015,-0.055,0.055),math.clamp(-mouse.X*0.0015,-0.055,0.055),0)
-			katanaSway=katanaSway:Lerp(swayGoal,1-math.exp(-dt*13))
+			spearSway=spearSway:Lerp(swayGoal,1-math.exp(-dt*13))
 			local idle=math.sin(time()*2.1)*0.009
-			local equip=1-ease((time()-katanaEquip)/0.24)
+			local equip=1-ease((time()-spearEquip)/0.24)
 			local stride=h.MoveDirection.Magnitude*math.sin(time()*(sprintEnabled and 13 or 8))
 			local runBlend=sprintEnabled and h.MoveDirection.Magnitude or 0
 			local attackWeight=1-ease((elapsed-0.50)/0.11)
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
-			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.08,0,0)*meleePose(elapsed,meleeSide)
-			katanaRibbon.Enabled=false
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.035,0,0)*meleePose(elapsed,meleeSide)
+			spearRibbon.Enabled=false
 		else
-			katanaRibbon.Enabled=false
-			katanaSway=CFrame.new()
+			spearRibbon.Enabled=false
+			spearSway=CFrame.new()
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -758,7 +745,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			end
 			v.part.CFrame=cf*offset
 		end
-		local rightHand=cf*(melee and CFrame.new(0.03,-0.04,0.16) or CFrame.new(0.06,-0.27,0.19))
+		local rightHand=cf*(melee and CFrame.new(0.03,-0.04,0.65) or CFrame.new(0.06,-0.27,0.19))
 		local support=rifle and CFrame.new(-0.09,-0.18,-0.56) or CFrame.new(-0.10,-0.27,0.15)
 		local selectedMag=rifle and rifleMagazine or pistolMagazine
 		local grip=cf*support
@@ -766,7 +753,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
-			leftHand=cf*CFrame.new(-0.04,-0.025,0.36)*CFrame.Angles(-0.12,0,0.1)
+			leftHand=cf*CFrame.new(-0.04,-0.025,-0.25)*CFrame.Angles(-0.12,0,0.1)
 		end
 		if melee then
 			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,(camera.CFrame*CFrame.new(0.68,-0.78,-0.18)).Position,camera.CFrame:VectorToWorldSpace(Vector3.new(0.7,-1,0)))
@@ -785,9 +772,9 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		end
 	else
 		pendingFire=false
-		katanaRibbon.Enabled=false
-		katanaRibbon:Clear()
-		katanaSway=CFrame.new()
+		spearRibbon.Enabled=false
+		spearRibbon:Clear()
+		spearSway=CFrame.new()
 		flash.Transparency=1
 		flashLight.Enabled=false
 		flashEnd=-100
