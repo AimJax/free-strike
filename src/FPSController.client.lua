@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.17 - FPS Controller
+-- PROJECT STRIKE v0.9.18 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -96,6 +96,7 @@ local round = Instance.new("UICorner")
 round.CornerRadius = UDim.new(0,8)
 round.Parent = ammo
 local function updateAmmo()
+	if player:GetAttribute("StrikeWeapon")=="Melee" then ammo.Text="Melee | ∞" return end
 	ammo.Text = (player:GetAttribute("StrikeWeapon") or "...").." | "..(player:GetAttribute("StrikeReloading") and "Reload..." or tostring(player:GetAttribute("StrikeAmmo") or 0))
 end
 for _, key in {"StrikeWeapon","StrikeAmmo","StrikeReloading"} do
@@ -146,10 +147,11 @@ local function fire()
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not camera or not h or h.Health <= 0 or player:GetAttribute("StrikeReloading") or (player:GetAttribute("StrikeAmmo") or 0) <= 0 then return end
 	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
+	local melee=player:GetAttribute("StrikeWeapon")=="Melee"
 	if time() < nextFire then return end
-	nextFire = time() + (rifle and 0.14 or 0.34)
+	nextFire = time() + (melee and 0.68 or (rifle and 0.14 or 0.34))
 	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
-	if predictShot then predictShot(ray,rifle) end
+	if melee then lastVisualShot=time() elseif predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
 	-- Local feedback is immediate; server owns damage and ammo.
 end
@@ -219,6 +221,7 @@ end
 bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R,Enum.KeyCode.ButtonX)
 bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
+bind("StrikeMelee","Melee",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
 player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 end)
 -- Stylized local game weapon, procedural reload and recoil.
@@ -251,6 +254,10 @@ local rifleBody=piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0
 piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true)
 local rifleMagazine=piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
 local pistolMagazine=piece("PistolMagazine",Vector3.new(0.16,0.12,0.19),CFrame.new(0,-0.44,0.17),trim)
+local meleeParts={}
+meleeParts[piece("EnergyGrip",Vector3.new(0.20,0.32,0.22),CFrame.new(0,-0.24,0.17),graphite)]=true
+meleeParts[piece("EnergyGuard",Vector3.new(0.40,0.10,0.24),CFrame.new(0,-0.06,0.10),trim)]=true
+meleeParts[piece("EnergyBlade",Vector3.new(0.12,0.22,0.78),CFrame.new(0,0,-0.36),Color3.fromRGB(95,225,205))]=true
 local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 -- Stylized first-person sleeves and gloves, independent of the avatar rig.
 -- These are cosmetic keyframed props, not a physical weapon simulation.
@@ -561,6 +568,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local visible=camera and h and h.Health>0 and not shopOpen and not settingsOpen and player:GetAttribute("StrikeInRound")
 	local rifle=player:GetAttribute("StrikeWeapon")=="Rifle"
+	local melee=player:GetAttribute("StrikeWeapon")=="Melee"
 	if time()-lastVisualShot>0.18 then
 		recoilTarget*=math.exp(-dt*6)
 	end
@@ -600,8 +608,13 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
 		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
+		if melee then
+			local swing=math.sin(math.pi*math.clamp((time()-lastVisualShot)/0.38,0,1))
+			cf=cf*CFrame.Angles(-0.25*swing,0.65*swing,-0.7*swing)
+		end
 		for _,v in pieces do
-			v.part.Transparency=((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)) and 1 or 0
+			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
+			v.part.Transparency=show and 0 or 1
 			local offset=v.offset
 			if v.part==rifleMagazine or v.part==pistolMagazine then
 				offset=offset*magazinePose
@@ -618,7 +631,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
 		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
-		updateMuzzle(muzzle)
+		if melee then flash.Transparency=1 flashLight.Enabled=false else updateMuzzle(muzzle) end
 		if pendingFire or (held and rifle) then
 			pendingFire=false
 			fire()
