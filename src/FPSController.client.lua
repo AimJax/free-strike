@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.4 - FPS Controller
+-- PROJECT STRIKE v0.9.5 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -110,7 +110,9 @@ gun.OnClientEvent:Connect(function(kind)
 end)
 local held = false
 local recoil = 0
+local recoilTarget = 0
 local kick = 0
+local lastVisualShot = -100
 local aiming = false
 local aimBlend = 0
 local lastCamera, lastBase, lastRendered
@@ -169,7 +171,7 @@ bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R
 bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 kick=0 end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -258,8 +260,11 @@ predictShot=function(ray,rifle)
 	end
 	local muzzle=rifle and rifleMuzzle or pistolMuzzle
 	drawTracer(muzzle.WorldPosition,endpoint)
-	recoil=math.min(recoil+(aiming and 0.0025 or 0.0045),0.018)
-	kick=math.min(kick+0.035,0.07)
+	-- Fictional arcade camera kick: visible lift, bounded burst and smooth recovery.
+	local strength=rifle and (aiming and 0.65 or 1) or 1
+	recoilTarget=math.min(recoilTarget+math.rad(1.5)*strength,math.rad(8))
+	kick=math.min(kick+0.075,0.16)
+	lastVisualShot=time()
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
@@ -279,8 +284,11 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local visible=camera and h and h.Health>0 and not shopOpen and not settingsOpen and player:GetAttribute("StrikeInRound")
 	local rifle=player:GetAttribute("StrikeWeapon")=="Rifle"
-	recoil*=math.exp(-dt*19)
-	kick*=math.exp(-dt*18)
+	if time()-lastVisualShot>0.18 then
+		recoilTarget*=math.exp(-dt*6)
+	end
+	recoil+=(recoilTarget-recoil)*(1-math.exp(-dt*24))
+	kick*=math.exp(-dt*13)
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
 	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
 	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
@@ -307,6 +315,9 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		end
 	else
 		pendingFire=false
+		recoil=0
+		recoilTarget=0
+		kick=0
 		for _,v in pieces do v.part.Transparency=1 end
 	end
 end)
