@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.6 — FPS controller, weapons, teams, rounds, objective dan economy. Target akhir: tactical FPS 5v5 original.
+V0.7 — FOUNDRY map, FPS controller, weapons, teams, rounds, objective dan economy. Target akhir: tactical FPS 5v5 original.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -45,3 +45,9 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - B opens shop; server validates alive status, roster, phase, ownership and balance before purchase. Duplicate purchases do not deduct again.
 - Credits HUD and shop feedback; shop closes when phase changes. Replace both scripts.
 - Test two clients: insufficient credits, earn round rewards, buy rifle, switch weapons, reject purchases during combat, reset match. Runtime, mobile and gamepad not verified.
+
+## v0.7 — FOUNDRY Map
+- Original 150x150-stud industrial greybox with warehouse wings, containers, A Main, B Main, Mid and rotation passages; existing team spawns and site centers preserved.
+- Industrial palette, lighting, route signs and location HUD. Decorative parts do not collide or block raycasts.
+- Practice targets hidden and noninteractive outside solo practice; delayed target reset respects current phase.
+- Replace both scripts. Test all routes, spawn access, sites, objective interactions, multiplayer target visibility and performance. Map balance, visual quality and runtime not verified in Studio.
