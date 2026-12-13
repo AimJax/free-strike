@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9 - Foundry
+-- PROJECT STRIKE v0.9.1 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -120,21 +120,13 @@ local function teamSpawn(team, z)
 end
 local redSpawn = teamSpawn(attackers,60)
 local blueSpawn = teamSpawn(defenders,-60)
-local spawn = Instance.new("SpawnLocation")
-spawn.Name = "TrainingSpawn"
-spawn.Size = Vector3.new(8,1,8)
-spawn.Position = Vector3.new(0,3,0)
-spawn.Enabled = false
-spawn.Anchored = true
-spawn.Neutral = true
-spawn.Duration = 0
-spawn.Parent = map
 local sprint = Instance.new("RemoteEvent")
 sprint.Name = "StrikeSprint"
 sprint.Parent = ReplicatedStorage
 local last = {}
 local phase = "Waiting"
 local liveDeadline = 0
+local roundEpoch = 0
 local buyOpen = false
 local roster = {}
 local loading = {}
@@ -192,10 +184,14 @@ local function setup(player)
 		if root and player.Character == character then
 			local p = player.RespawnLocation
 			if p then
-				local index = table.find(player.Team:GetPlayers(),player) or 1
-				character:PivotTo(p.CFrame + Vector3.new((index-3)*4,4,0))
+				local members = player.Team:GetPlayers()
+				table.sort(members,function(a,b) return a.UserId<b.UserId end)
+				local index = table.find(members,player) or 1
+				local pos = p.Position + Vector3.new((index-3)*4,4,0)
+				character:PivotTo(CFrame.lookAt(pos,pos+Vector3.new(0,0,player.Team==attackers and -1 or 1)))
 			end
 			h.WalkSpeed = phase == "Prep" and 0 or 16
+			root.Anchored = phase == "Prep" or phase == "Result"
 		end
 		h.Died:Connect(function()
 			if roster[player] and phase == "Live" then stats.Deaths.Value += 1 end
@@ -281,7 +277,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	local character = player.Character
 	local h = character and character:FindFirstChildOfClass("Humanoid")
 	local head = character and character:FindFirstChild("Head")
-	if not roster[player] or not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
+	if (phase~="Prep" and phase~="Live" and phase~="Practice") or not roster[player] or not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
 	local config = guns[s.weapon]
 	local now = time()
 	if action == "Buy" then
@@ -377,8 +373,9 @@ gun.OnServerEvent:Connect(function(player, action, value)
 					target.Transparency = 0.8
 					target.CanCollide = false
 					target.CanQuery = false
+					local epoch=roundEpoch
 					task.delay(2,function()
-						if target.Parent then
+						if target.Parent and epoch==roundEpoch then
 							target:SetAttribute("HP",100)
 							target.Transparency = phase == "Practice" and 0 or 1
 							target.CanCollide = phase == "Practice"
@@ -404,7 +401,7 @@ local function objectivePrompt(parent, name, text)
 	p.ActionText = text
 	p.ObjectText = "Spike"
 	p.KeyboardKeyCode = Enum.KeyCode.E
-	p.GamepadKeyCode = Enum.KeyCode.ButtonX
+	p.GamepadKeyCode = Enum.KeyCode.ButtonB
 	p.RequiresLineOfSight = true
 	p.MaxActivationDistance = 9
 	p.HoldDuration = 0
@@ -550,7 +547,7 @@ ability.OnServerEvent:Connect(function(p,action,value)
 		local direction=Vector3.new(forward.X,0,forward.Z)
 		if direction.Magnitude<0.1 then return end
 		direction=direction.Unit
-		local hit=Workspace:Blockcast(root.CFrame,Vector3.new(3,5,3),direction*12,params)
+		local hit=Workspace:Blockcast(root.CFrame,Vector3.new(2.5,3,2.5),direction*12,params)
 		local distance=hit and math.max(0,hit.Distance-1) or 12
 		if distance<1 then return end
 		local dest=root.Position+direction*distance
@@ -642,6 +639,7 @@ local function clearRoster()
 end
 while true do
 	if not hasBoth() then
+		if phase~="Practice" then roundEpoch+=1 end
 		clearObjective()
 		publish("Practice",0,"Latihan | Menunggu lawan")
 		for _,p in Players:GetPlayers() do
@@ -656,6 +654,7 @@ while true do
 		continue
 	end
 	clearRoster()
+	roundEpoch+=1
 	effects:ClearAllChildren()
 	clearObjective()
 	roundNumber += 1
@@ -674,7 +673,7 @@ while true do
 	while next(loading) and time()<deadline do task.wait(0.1) end
 	for p in pairs(roster) do
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-		if loading[p] or not h or h.Health<=0 then
+		if loading[p] or not h or h.Health<=0 or not states[p] or states[p].character~=p.Character then
 			roster[p] = nil
 			p:SetAttribute("StrikeInRound",false)
 		end
@@ -683,6 +682,7 @@ while true do
 	buyOpen=true
 	ReplicatedStorage:SetAttribute("StrikeBuyOpen",true)
 	for t = PREP_TIME,1,-1 do
+		if not hasBoth() then break end
 		publish("Prep",t,"BUY PHASE | B untuk toko")
 		task.wait(1)
 	end
@@ -698,6 +698,7 @@ while true do
 		assignObjective()
 		while true do
 			a,d = aliveCounts()
+			if not hasBoth() then break end
 			tickObjective()
 			if objective.defused then winner="Defenders" break end
 			if objective.state=="Planted" then
