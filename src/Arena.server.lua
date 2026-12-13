@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.7 - Foundry
+-- PROJECT STRIKE v0.8 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -138,6 +138,18 @@ local roster = {}
 local loading = {}
 local scoreA, scoreD, roundNumber = 0, 0, 0
 local credits = {}
+local agents = {Phantom=18,Volt=12,Pulse=20,Echo=18}
+local agentChoice, abilityReady = {}, {}
+local ability = Instance.new("RemoteEvent")
+ability.Name = "StrikeAbility"
+ability.Parent = ReplicatedStorage
+local effects = Instance.new("Folder")
+effects.Name = "AgentEffects"
+effects.Parent = map
+local function resetAbility(p)
+	abilityReady[p]=0
+	p:SetAttribute("StrikeAbilityReady",0)
+end
 local START_CREDITS, MAX_CREDITS = 800, 9000
 local function setCredits(p, value)
 	credits[p] = math.clamp(value,0,MAX_CREDITS)
@@ -190,11 +202,14 @@ local function setup(player)
 	player.CharacterAdded:Connect(characterAdded)
 	if player.Character then task.spawn(characterAdded, player.Character) end
 	setCredits(player,START_CREDITS)
+	agentChoice[player]="Phantom"
+	player:SetAttribute("StrikeAgent","Phantom")
+	resetAbility(player)
 	player:SetAttribute("StrikeInRound",false)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do setup(player) end
-Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil credits[player] = nil end)
+Players.PlayerRemoving:Connect(function(player) last[player] = nil roster[player] = nil loading[player] = nil credits[player] = nil agentChoice[player]=nil abilityReady[player]=nil end)
 sprint.OnServerEvent:Connect(function(player, enabled)
 	if typeof(enabled) ~= "boolean" or (phase ~= "Live" and phase ~= "Practice") or not roster[player] then return end
 	local now = time()
@@ -222,6 +237,7 @@ local function sync(player, s)
 	player:SetAttribute("StrikeReloading", s.reloading)
 end
 local function reset(player, character)
+	resetAbility(player)
 	local practice = phase == "Practice"
 	local s = {character = character, weapon = practice and "Rifle" or "Pistol", owned = {Pistol=true,Rifle=practice}, ammo = {Pistol = 12, Rifle = 30}, reloading = false, lastShot = -100, lastSwitch = -100}
 	states[player] = s
@@ -498,6 +514,72 @@ local function tickObjective()
 		end
 	end
 end
+-- Game-only abilities. Server validates phase, living character and cooldown.
+ability.OnServerEvent:Connect(function(p,action,value)
+	local root=living(p)
+	if not root then return end
+	if action=="Select" then
+		if (phase~="Prep" and phase~="Practice") or typeof(value)~="string" or not agents[value] then return end
+		agentChoice[p]=value
+		p:SetAttribute("StrikeAgent",value)
+		-- Selecting again cannot bypass the cooldown in practice.
+		return
+	end
+	if action~="Use" or (phase~="Live" and phase~="Practice") then return end
+	local now=Workspace:GetServerTimeNow()
+	if now<(abilityReady[p] or 0) then return end
+	local name=agentChoice[p] or "Phantom"
+	local char=p.Character
+	local h=char:FindFirstChildOfClass("Humanoid")
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={char,effects}
+	local forward=root.CFrame.LookVector
+	if name=="Pulse" then
+		if h.Health>=h.MaxHealth then return end
+		h.Health=math.min(h.MaxHealth,h.Health+35)
+	elseif name=="Volt" then
+		local direction=Vector3.new(forward.X,0,forward.Z)
+		if direction.Magnitude<0.1 then return end
+		direction=direction.Unit
+		local hit=Workspace:Blockcast(root.CFrame,Vector3.new(3,5,3),direction*12,params)
+		local distance=hit and math.max(0,hit.Distance-1) or 12
+		if distance<1 then return end
+		local dest=root.Position+direction*distance
+		if math.abs(dest.X)>70 or math.abs(dest.Z)>70 then return end
+		char:PivotTo(char:GetPivot()+direction*distance)
+	elseif name=="Phantom" then
+		local hit=Workspace:Raycast(root.Position,forward*15,params)
+		local distance=hit and math.max(2,hit.Distance-2) or 15
+		local smoke=Instance.new("Part")
+		smoke.Name="PhantomSmoke"
+		smoke.Shape=Enum.PartType.Ball
+		smoke.Size=Vector3.new(17,17,17)
+		smoke.Position=root.Position+forward*distance
+		smoke.Color=Color3.fromRGB(74,84,105)
+		smoke.Material=Enum.Material.SmoothPlastic
+		smoke.Anchored=true
+		smoke.CanCollide=false
+		smoke.CanTouch=false
+		smoke.CanQuery=false
+		smoke.Parent=effects
+		Debris:AddItem(smoke,7)
+	elseif name=="Echo" then
+		for enemy in pairs(roster) do
+			local er=living(enemy)
+			if enemy~=p and enemy.Team~=p.Team and er and (er.Position-root.Position).Magnitude<=22 then
+				local delta=er.Position-root.Position
+				local hit=Workspace:Raycast(root.Position,delta,params)
+				if not hit or hit.Instance:IsDescendantOf(enemy.Character) then
+					ability:FireClient(enemy,"Flash",1.2)
+				end
+			end
+		end
+	end
+	abilityReady[p]=now+agents[name]
+	p:SetAttribute("StrikeAbilityReady",abilityReady[p])
+	ability:FireClient(p,"Used",name)
+end)
 local function publish(name, seconds, message)
 	if phase ~= name then
 		-- Keep training targets visible and interactive only in solo practice.
@@ -565,6 +647,7 @@ while true do
 		continue
 	end
 	clearRoster()
+	effects:ClearAllChildren()
 	clearObjective()
 	roundNumber += 1
 	publish("Prep",PREP_TIME,"Persiapan")
@@ -620,6 +703,7 @@ while true do
 		end
 	end
 	phase="Result"
+	effects:ClearAllChildren()
 	clearObjective()
 	freeze(true)
 	if winner=="Attackers" then scoreA+=1 elseif winner=="Defenders" then scoreD+=1 end
