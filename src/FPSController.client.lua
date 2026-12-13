@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.7 - FPS Controller
+-- PROJECT STRIKE v0.8 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -428,5 +428,88 @@ task.spawn(function()
 			locationHud.Text = "FOUNDRY | "..name
 		end
 		task.wait(0.25)
+	end
+end)
+
+-- Agent selection uses Z/X/C/V in preparation or solo practice.
+local ability = RS:WaitForChild("StrikeAbility")
+local agentHud = Instance.new("TextLabel")
+agentHud.AnchorPoint = Vector2.new(0.5,1)
+agentHud.Position = UDim2.new(0.5,0,0.74,0)
+agentHud.Size = UDim2.new(0.44,0,0,38)
+agentHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+agentHud.TextColor3 = Color3.fromRGB(145,235,215)
+agentHud.Font = Enum.Font.GothamBold
+agentHud.TextScaled = true
+agentHud.TextWrapped = true
+agentHud.Parent = gui
+local ac = Instance.new("UICorner")
+ac.CornerRadius = UDim.new(0,8)
+ac.Parent = agentHud
+local al = Instance.new("UITextSizeConstraint")
+al.MaxTextSize = 16
+al.Parent = agentHud
+local choices = {{"Phantom",Enum.KeyCode.Z},{"Volt",Enum.KeyCode.X},{"Pulse",Enum.KeyCode.C},{"Echo",Enum.KeyCode.V}}
+local panel = Instance.new("Frame")
+panel.Size = UDim2.new(0.8,0,0,38)
+panel.AnchorPoint = Vector2.new(0.5,0)
+panel.Position = UDim2.new(0.5,0,0.45,0)
+panel.BackgroundTransparency = 1
+panel.Parent = gui
+for i,entry in choices do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0.24,0,1,0)
+	b.Position = UDim2.new((i-1)*0.25,0,0,0)
+	b.BackgroundColor3 = Color3.fromRGB(42,65,75)
+	b.TextColor3 = Color3.new(1,1,1)
+	b.Font = Enum.Font.GothamBold
+	b.TextScaled = true
+	b.Text = entry[1].." ["..entry[2].Name.."]"
+	b.Parent = panel
+	b.Activated:Connect(function() if not shopOpen then ability:FireServer("Select",entry[1]) end end)
+end
+UIS.InputBegan:Connect(function(input,processed)
+	if processed or shopOpen then return end
+	local phase = RS:GetAttribute("StrikePhase")
+	if phase~="Prep" and phase~="Practice" then return end
+	for _,entry in choices do
+		if input.KeyCode==entry[2] then ability:FireServer("Select",entry[1]) break end
+	end
+end)
+CAS:BindAction("StrikeAbilityUse",function(_,state)
+	if state==Enum.UserInputState.Begin and not shopOpen then ability:FireServer("Use") end
+	return Enum.ContextActionResult.Sink
+end,true,Enum.KeyCode.Q,Enum.KeyCode.ButtonL2)
+CAS:SetTitle("StrikeAbilityUse","Ability")
+CAS:SetPosition("StrikeAbilityUse",UDim2.new(0.15,0,0.48,0))
+local flash = Instance.new("Frame")
+flash.Size=UDim2.fromScale(1,1)
+flash.BackgroundColor3=Color3.fromRGB(205,210,220)
+flash.BackgroundTransparency=1
+flash.ZIndex=30
+flash.Parent=gui
+local flashId=0
+local TweenService=game:GetService("TweenService")
+local flashTween
+ability.OnClientEvent:Connect(function(kind,duration)
+	if kind~="Flash" then return end
+	flashId+=1
+	if flashTween then flashTween:Cancel() end
+	flash.BackgroundTransparency=0.12
+	flashTween=TweenService:Create(flash,TweenInfo.new(math.clamp(tonumber(duration) or 1.2,0.1,2)),{BackgroundTransparency=1})
+	flashTween:Play()
+end)
+player.CharacterAdded:Connect(function()
+	if flashTween then flashTween:Cancel() end
+	flash.BackgroundTransparency=1
+end)
+task.spawn(function()
+	while gui.Parent do
+		local phase=RS:GetAttribute("StrikePhase")
+		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		panel.Visible=not shopOpen and h~=nil and h.Health>0 and (phase=="Prep" or phase=="Practice")
+		local remaining=math.max(0,math.ceil((player:GetAttribute("StrikeAbilityReady") or 0)-workspace:GetServerTimeNow()))
+		agentHud.Text=(player:GetAttribute("StrikeAgent") or "Phantom").." | Q | "..(remaining>0 and remaining.."s" or "READY")
+		task.wait(0.15)
 	end
 end)
