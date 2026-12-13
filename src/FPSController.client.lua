@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.9 - FPS Controller
+-- PROJECT STRIKE v0.9.11 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -168,6 +168,27 @@ CAS:BindAction("StrikeSlide",function(_,state)
 	end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.KeyCode.C,Enum.KeyCode.ButtonR1)
+-- Run after the default Roblox input controller so its movement command
+-- cannot cancel the approved slide when the player releases W.
+do
+	local previousHumanoid
+	RunService:BindToRenderStep("StrikeSlideMovement",Enum.RenderPriority.Input.Value+2,function()
+		local char=player.Character
+		local h=char and char:FindFirstChildOfClass("Humanoid")
+		local root=char and char:FindFirstChild("HumanoidRootPart")
+		local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
+		local allowed=(phase=="Live" or phase=="Practice") and player:GetAttribute("StrikeInRound")==true
+		local dir=player:GetAttribute("StrikeSlideDirection")
+		local active=allowed and h and h.Health>0 and root and not root.Anchored and player:GetAttribute("StrikeSliding")==true and typeof(dir)=="Vector3"
+		if active then
+			previousHumanoid=h
+			h:Move(dir,false)
+		elseif previousHumanoid then
+			previousHumanoid=nil
+			-- Default control module resumes automatically on the next frame.
+		end
+	end)
+end
 CAS:SetTitle("StrikeSlide","Slide")
 CAS:SetPosition("StrikeSlide",UDim2.new(0.83,0,0.58,0))
 CAS:SetTitle("StrikeAim","Aim")
