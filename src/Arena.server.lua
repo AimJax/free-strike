@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.2 - Training Arena
+-- PROJECT STRIKE v0.3 - Training Arena
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,10 +27,38 @@ end
 for _, pos in {Vector3.new(-45,6.5,-30),Vector3.new(45,6.5,-30),Vector3.new(-45,6.5,30),Vector3.new(45,6.5,30),Vector3.new(0,6.5,0),Vector3.new(-12,6.5,35),Vector3.new(12,6.5,-35)} do
 	part("Cover", Vector3.new(8,8,8), pos, orange)
 end
+local Teams = game:GetService("Teams")
+local function createTeam(name, color)
+	local team = Instance.new("Team")
+	team.Name = name
+	team.TeamColor = BrickColor.new(color)
+	team.AutoAssignable = false
+	team.Parent = Teams
+	return team
+end
+local attackers = createTeam("Attackers", "Bright red")
+local defenders = createTeam("Defenders", "Bright blue")
+local function teamSpawn(team, z)
+	local p = Instance.new("SpawnLocation")
+	p.Name = team.Name .. "Spawn"
+	p.Size = Vector3.new(20,1,8)
+	p.Position = Vector3.new(0,3,z)
+	p.Anchored = true
+	p.Neutral = false
+	p.TeamColor = team.TeamColor
+	p.BrickColor = team.TeamColor
+	p.AllowTeamChangeOnTouch = false
+	p.Duration = 3
+	p.Parent = map
+	return p
+end
+local redSpawn = teamSpawn(attackers,60)
+local blueSpawn = teamSpawn(defenders,-60)
 local spawn = Instance.new("SpawnLocation")
 spawn.Name = "TrainingSpawn"
 spawn.Size = Vector3.new(8,1,8)
-spawn.Position = Vector3.new(0,3,60)
+spawn.Position = Vector3.new(0,3,0)
+spawn.Enabled = false
 spawn.Anchored = true
 spawn.Neutral = true
 spawn.Duration = 0
@@ -40,10 +68,35 @@ sprint.Name = "StrikeSprint"
 sprint.Parent = ReplicatedStorage
 local last = {}
 local function setup(player)
-	player.RespawnLocation = spawn
+	local a, d = #attackers:GetPlayers(), #defenders:GetPlayers()
+	if a >= 5 and d >= 5 then
+		player:Kick("Server penuh: maksimal 10 pemain.")
+		return
+	end
+	local team = (a < 5 and (a <= d or d >= 5)) and attackers or defenders
+	player.Team = team
+	player.Neutral = false
+	player.RespawnLocation = team == attackers and redSpawn or blueSpawn
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats"
+	stats.Parent = player
+	for _, name in {"Kills","Deaths"} do
+		local v = Instance.new("IntValue")
+		v.Name = name
+		v.Parent = stats
+	end
 	local function characterAdded(character)
 		local h = character:WaitForChild("Humanoid", 10)
-		if h then h.WalkSpeed = 16 end
+		if not h or player.Character ~= character then return end
+		h.WalkSpeed = 16
+		local root = character:WaitForChild("HumanoidRootPart",10)
+		if root and player.Character == character then
+			local p = player.RespawnLocation
+			if p then character:PivotTo(p.CFrame + Vector3.new(0,4,0)) end
+		end
+		h.Died:Connect(function()
+			stats.Deaths.Value += 1
+		end)
 	end
 	player.CharacterAdded:Connect(characterAdded)
 	if player.Character then task.spawn(characterAdded, player.Character) end
@@ -117,7 +170,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	local character = player.Character
 	local h = character and character:FindFirstChildOfClass("Humanoid")
 	local head = character and character:FindFirstChild("Head")
-	if not s or s.character ~= character or not h or h.Health <= 0 or not head then return end
+	if not s or s.character ~= character or not h or h.Health <= 0 or not head or player.Neutral or not player.Team then return end
 	local config = guns[s.weapon]
 	local now = time()
 	if action == "Equip" then
@@ -167,6 +220,23 @@ gun.OnServerEvent:Connect(function(player, action, value)
 			tracer.Color = Color3.fromRGB(255,220,100)
 			tracer.Parent = map
 			Debris:AddItem(tracer,0.07)
+		end
+		if hit then
+			local model = hit.Instance:FindFirstAncestorOfClass("Model")
+			local victim = model and Players:GetPlayerFromCharacter(model)
+			local victimHumanoid = victim and model:FindFirstChildOfClass("Humanoid")
+			if victim and victim ~= player and not victim.Neutral and victim.Team and victim.Team ~= player.Team and victimHumanoid and victimHumanoid.Health > 0 then
+				local before = victimHumanoid.Health
+				victimHumanoid:TakeDamage(config.Damage)
+				if victimHumanoid.Health < before then
+					gun:FireClient(player,"Hit")
+					if victimHumanoid.Health <= 0 then
+						local stats = player:FindFirstChild("leaderstats")
+						local kills = stats and stats:FindFirstChild("Kills")
+						if kills then kills.Value += 1 end
+					end
+				end
+			end
 		end
 		if hit and hit.Instance.Parent == targets then
 			local target = hit.Instance
