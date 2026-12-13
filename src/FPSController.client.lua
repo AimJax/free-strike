@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.19 - FPS Controller
+-- PROJECT STRIKE v0.9.20 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -96,7 +96,7 @@ local round = Instance.new("UICorner")
 round.CornerRadius = UDim.new(0,8)
 round.Parent = ammo
 local function updateAmmo()
-	if player:GetAttribute("StrikeWeapon")=="Melee" then ammo.Text="Melee | ∞" return end
+	if player:GetAttribute("StrikeWeapon")=="Melee" then ammo.Text="Katana | ∞" return end
 	ammo.Text = (player:GetAttribute("StrikeWeapon") or "...").." | "..(player:GetAttribute("StrikeReloading") and "Reload..." or tostring(player:GetAttribute("StrikeAmmo") or 0))
 end
 for _, key in {"StrikeWeapon","StrikeAmmo","StrikeReloading"} do
@@ -261,9 +261,24 @@ piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true
 local rifleMagazine=piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
 local pistolMagazine=piece("PistolMagazine",Vector3.new(0.16,0.12,0.19),CFrame.new(0,-0.44,0.17),trim)
 local meleeParts={}
-meleeParts[piece("EnergyGrip",Vector3.new(0.20,0.32,0.22),CFrame.new(0,-0.24,0.17),graphite)]=true
-meleeParts[piece("EnergyGuard",Vector3.new(0.40,0.10,0.24),CFrame.new(0,-0.06,0.10),trim)]=true
-meleeParts[piece("EnergyBlade",Vector3.new(0.12,0.22,0.78),CFrame.new(0,0,-0.36),Color3.fromRGB(95,225,205))]=true
+local function katanaPiece(name,size,offset,color)
+	local p=piece(name,size,offset,color)
+	meleeParts[p]=true
+	return p
+end
+katanaPiece("KatanaHandle",Vector3.new(0.16,0.16,0.48),CFrame.new(0,-0.02,0.24),Color3.fromRGB(40,35,42))
+for i=0,4 do
+	katanaPiece("HandleWrap",Vector3.new(0.17,0.17,0.035),CFrame.new(0,-0.02,0.08+i*0.075),Color3.fromRGB(130,91,53))
+end
+katanaPiece("KatanaGuard",Vector3.new(0.34,0.32,0.06),CFrame.new(0,-0.02,-0.025),Color3.fromRGB(175,137,65))
+for i=0,6 do
+	local z=-0.16-i*0.245
+	local y=0.012*i*i
+	local angle=math.atan((0.024*i)/0.245)
+	katanaPiece("KatanaBlade",Vector3.new(0.065,0.19,0.27),CFrame.new(0,y,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(190,205,219))
+	katanaPiece("KatanaEdge",Vector3.new(0.045,0.045,0.27),CFrame.new(0,y-0.075,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(235,242,250))
+end
+katanaPiece("KatanaTip",Vector3.new(0.045,0.10,0.17),CFrame.new(0,0.53,-1.78)*CFrame.Angles(0.55,0,0),Color3.fromRGB(225,235,245))
 local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 -- Stylized first-person sleeves and gloves, independent of the avatar rig.
 -- These are cosmetic keyframed props, not a physical weapon simulation.
@@ -312,12 +327,12 @@ end
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.10,CFrame.new(0.16*side,0.10,0.20)*CFrame.Angles(0.15,-0.45*side,0.28*side)},
-		{0.23,CFrame.new(-0.34*side,0.06,-0.22)*CFrame.Angles(-0.22,0.65*side,-0.48*side)},
-		{0.35,CFrame.new(-0.24*side,-0.10,-0.10)*CFrame.Angles(-0.12,0.30*side,-0.22*side)},
-		{0.56,CFrame.new()}
+		{0.12,CFrame.new(0.26*side,0.16,0.20)*CFrame.Angles(0.25,-0.65*side,0.45*side)},
+		{0.27,CFrame.new(-0.38*side,0.08,-0.18)*CFrame.Angles(-0.20,1.05*side,-0.65*side)},
+		{0.40,CFrame.new(-0.25*side,-0.10,0.02)*CFrame.Angles(-0.15,0.58*side,-0.35*side)},
+		{0.62,CFrame.new()}
 	}
-	return samplePose(frames,math.clamp(t,0,0.56))
+	return samplePose(frames,math.clamp(t,0,0.62))
 end
 local reloadPoses={
 	{0,CFrame.new()},
@@ -626,7 +641,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
 		if melee then
 			local elapsed=time()-meleeStart
-			cf=camera.CFrame*CFrame.new(0.53,-0.51+bob,-1.30)*CFrame.Angles(0.06,0,0.12)*meleePose(elapsed,meleeSide)
+			cf=camera.CFrame*CFrame.new(0.55,-0.53+bob,-1.25)*CFrame.Angles(0.42,-0.22,0.28)*meleePose(elapsed,meleeSide)
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -637,7 +652,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			end
 			v.part.CFrame=cf*offset
 		end
-		local rightHand=cf*CFrame.new(0.06,-0.27,0.19)
+		local rightHand=cf*(melee and CFrame.new(0.03,-0.04,0.16) or CFrame.new(0.06,-0.27,0.19))
 		local support=rifle and CFrame.new(-0.09,-0.18,-0.56) or CFrame.new(-0.10,-0.27,0.15)
 		local selectedMag=rifle and rifleMagazine or pistolMagazine
 		local grip=cf*support
@@ -645,8 +660,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
-			local balance=math.sin(math.pi*math.clamp((time()-meleeStart)/0.56,0,1))
-			leftHand=camera.CFrame*CFrame.new(-0.48-0.08*balance,-0.64+0.10*balance,-0.88-0.12*balance)*CFrame.Angles(-0.15,0,0.1)
+			local balance=math.sin(math.pi*math.clamp((time()-meleeStart)/0.62,0,1))
+			leftHand=cf*CFrame.new(-0.05,-0.05,0.34)*CFrame.Angles(-0.12,0,0.1)
 		end
 		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
 		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
