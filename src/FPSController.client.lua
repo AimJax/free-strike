@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.4 - FPS Controller
+-- PROJECT STRIKE v0.5 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -242,3 +242,43 @@ player:GetAttributeChangedSignal("StrikeInRound"):Connect(updateRound)
 task.spawn(function()
 	while gui.Parent do updateRound() task.wait(0.25) end
 end)
+
+-- Objective status HUD
+local objectiveHud = Instance.new("TextLabel")
+objectiveHud.Name = "ObjectiveHUD"
+objectiveHud.AnchorPoint = Vector2.new(0.5,0)
+objectiveHud.Position = UDim2.new(0.5,0,0.22,0)
+objectiveHud.Size = UDim2.new(0.72,0,0,38)
+objectiveHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
+objectiveHud.TextColor3 = Color3.fromRGB(255,205,90)
+objectiveHud.Font = Enum.Font.GothamBold
+objectiveHud.TextScaled = true
+objectiveHud.TextWrapped = true
+objectiveHud.Parent = gui
+local objectiveCorner = Instance.new("UICorner")
+objectiveCorner.CornerRadius = UDim.new(0,8)
+objectiveCorner.Parent = objectiveHud
+local objectiveLimit = Instance.new("UITextSizeConstraint")
+objectiveLimit.MaxTextSize = 18
+objectiveLimit.Parent = objectiveHud
+local function updateObjectiveHud()
+	local state = RS:GetAttribute("StrikeObjective")
+	local carrier = RS:GetAttribute("StrikeCarrier")
+	objectiveHud.Visible = RS:GetAttribute("StrikePhase") == "Live" and state ~= nil and state ~= "Idle"
+	if state == "Carried" then
+		objectiveHud.Text = carrier == player.UserId and "KAMU MEMBAWA SPIKE | E di Site A / B" or (player.Team and player.Team.Name == "Attackers" and "Spike dibawa rekan tim" or "Lindungi Site A dan B")
+	elseif state == "Dropped" then
+		objectiveHud.Text = "Spike terjatuh"
+	elseif state == "Planted" then
+		objectiveHud.Text = "SPIKE AKTIF | SITE "..(RS:GetAttribute("StrikeSite") or "?")
+	elseif state == "Defused" then
+		objectiveHud.Text = "SPIKE DINONAKTIFKAN"
+	else
+		objectiveHud.Text = ""
+	end
+end
+for _,key in {"StrikeObjective","StrikeCarrier","StrikeSite","StrikePhase"} do
+	RS:GetAttributeChangedSignal(key):Connect(updateObjectiveHud)
+end
+player:GetPropertyChangedSignal("Team"):Connect(updateObjectiveHud)
+updateObjectiveHud()
