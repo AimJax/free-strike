@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.21 - FPS Controller
+-- PROJECT STRIKE v0.9.22 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -128,6 +128,8 @@ local kick = 0
 local lastVisualShot = -100
 local meleeStart=-100
 local meleeSide=1
+local meleeImpact=-100
+local meleeHold=0
 local aiming = false
 local aimBlend = 0
 local lastCamera, lastBase, lastRendered
@@ -155,6 +157,8 @@ local function fire()
 	local ray=camera:ViewportPointToRay(camera.ViewportSize.X/2,camera.ViewportSize.Y/2)
 	if melee then
 		meleeStart=time()
+		meleeImpact=-100
+		meleeHold=0
 		meleeSide=-meleeSide
 	elseif predictShot then predictShot(ray,rifle) end
 	gun:FireServer("Fire",{origin=ray.Origin,direction=ray.Direction.Unit})
@@ -228,8 +232,8 @@ bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
 bind("StrikeMelee","Melee",UDim2.new(0.75,0,0.08,0),"Equip","Melee",Enum.KeyCode.Three,Enum.KeyCode.DPadRight)
 UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
-player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=1 end)
+player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function() meleeStart=-100 meleeImpact=-100 meleeHold=0 end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 recoilTarget=0 kick=0 lastVisualShot=-100 meleeStart=-100 meleeSide=1 meleeImpact=-100 meleeHold=0 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -607,6 +611,36 @@ local magazinePose=CFrame.new()
 local handBlend=0
 local slideCameraBlend=0
 local katanaSway=CFrame.new()
+gun.OnClientEvent:Connect(function(kind,position,weapon)
+	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
+		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
+			meleeImpact=time()
+			meleeHold=0.035
+		end
+		local p=Instance.new("Part")
+		p.Name="StrikeKatanaImpact"
+		p.Size=Vector3.new(0.1,0.1,0.1)
+		p.Position=position
+		p.Anchored=true
+		p.CanCollide=false
+		p.CanQuery=false
+		p.CanTouch=false
+		p.Transparency=1
+		p.Parent=workspace
+		local sparks=Instance.new("ParticleEmitter")
+		sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
+		sparks.Rate=0
+		sparks.Lifetime=NumberRange.new(0.06,0.13)
+		sparks.Speed=NumberRange.new(3,8)
+		sparks.SpreadAngle=Vector2.new(180,180)
+		sparks.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.12),NumberSequenceKeypoint.new(1,0)})
+		sparks.Color=ColorSequence.new(Color3.fromRGB(240,222,170))
+		sparks.LightEmission=1
+		sparks.Parent=p
+		sparks:Emit(9)
+		Debris:AddItem(p,0.25)
+	end
+end)
 local katanaEquip=-100
 player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function()
 	katanaEquip=time()
@@ -660,13 +694,20 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil,0,math.rad(-1.5)*slideCameraBlend)
+		local impactAge=time()-meleeImpact
+		local impact=melee and math.exp(-impactAge*23)*math.sin(math.min(impactAge*65,math.pi)) or 0
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil+0.021*impact,0.014*impact*meleeSide,math.rad(-1.5)*slideCameraBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
 		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
 		if melee then
+			if meleeHold>0 then
+				local hold=math.min(dt,meleeHold)
+				meleeStart+=hold
+				meleeHold-=hold
+			end
 			local elapsed=time()-meleeStart
 			local mouse=UIS:GetMouseDelta()
 			local swayGoal=CFrame.Angles(math.clamp(-mouse.Y*0.0015,-0.055,0.055),math.clamp(-mouse.X*0.0015,-0.055,0.055),0)
