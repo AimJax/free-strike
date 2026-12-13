@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.9 - Foundry
+-- PROJECT STRIKE v0.9.10 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -286,8 +286,8 @@ slide.OnServerEvent:Connect(function(p,requested)
 	motor.SecondaryTangentAxis=Vector3.new(0,0,1)
 	motor.ForceLimitsEnabled=true
 	motor.ForceLimitMode=Enum.ForceLimitMode.Magnitude
-	motor.MaxForce=root.AssemblyMass*65
-	local initial=math.clamp(Vector3.new(v.X,0,v.Z).Magnitude,0,23)
+	motor.MaxForce=root.AssemblyMass*240
+	local initial=math.clamp(Vector3.new(v.X,0,v.Z).Magnitude,18,26)
 	motor.PlaneVelocity=Vector2.new(dir.X*initial,dir.Z*initial)
 	motor.Parent=root
 	s.attachment=attachment
@@ -298,16 +298,17 @@ slide.OnServerEvent:Connect(function(p,requested)
 	params.FilterDescendantsInstances={char}
 	params.RespectCanCollide=true
 	local started=time()
-	while sliding[p]==s and time()-started<0.95 do
+	while sliding[p]==s and time()-started<1.15 do
 		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored then break end
 		if time()-started>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
 		local elapsed=time()-started
 		local finish=sprinting[p] and 23 or 16
-		local t=math.clamp(elapsed/0.95,0,1)
-		local rise=math.clamp(t/0.2,0,1)
-		local fall=math.clamp((t-0.2)/0.8,0,1)
+		local t=math.clamp(elapsed/1.15,0,1)
+		local rise=math.clamp(t/0.12,0,1)
+		local fall=math.clamp((t-0.32)/0.68,0,1)
 		local function smooth(x) return x*x*(3-2*x) end
-		local speed=t<0.2 and (initial+(30-initial)*smooth(rise)) or (30+(finish-30)*smooth(fall))
+		local peak=36
+		local speed=t<0.12 and (initial+(peak-initial)*smooth(rise)) or (peak+(finish-peak)*smooth(fall))
 		if Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*2,params) then break end
 		motor.PlaneVelocity=Vector2.new(dir.X*speed,dir.Z*speed)
 		task.wait()
