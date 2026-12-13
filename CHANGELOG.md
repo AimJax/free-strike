@@ -1,4 +1,11 @@
 # Changelog
+## v0.3 — Team System
+- Balanced assignment on join, up to five players per team; excess players rejected. Set Roblox experience server capacity to 10 separately.
+- Attackers and Defenders team spawns; enemy-only PvP damage, no friendly fire; Kills and Deaths leaderstats; normal automatic respawn.
+- Team roster HUD and existing training targets/weapons retained.
+- Test with Server & Clients (2–3 clients): opposing teams, same-team damage blocked, enemy hit and kill, respawn, scoreboard. Spawn protection and mobile UI need runtime verification.
+- No round system or objectives yet. Studio runtime not verified.
+
 ## v0.2 — Gun System
 - Rifle 30 ammo, pistol 12 ammo; server validates equipped weapon, magazine, reload, fire interval and raycast from character head.
 - Five regenerating practice targets; damage only affects targets, not other players yet.
