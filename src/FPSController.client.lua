@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.13 - FPS Controller
+-- PROJECT STRIKE v0.9.14 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -291,22 +291,48 @@ flash.CastShadow=false
 flash.Transparency=1
 flash.Parent=view
 local Debris=game:GetService("Debris")
-local function drawTracer(origin,endpoint)
-	local length=(endpoint-origin).Magnitude
+-- Short, non-colliding 3D arcade projectile visuals. Damage remains server hitscan.
+local TweenServiceBullet=game:GetService("TweenService")
+local function drawBullet(origin,endpoint)
+	local delta=endpoint-origin
+	local length=delta.Magnitude
 	if length<=0.05 then return end
-	local line=Instance.new("Part")
-	line.Name="StrikeLocalTracer"
-	line.Size=Vector3.new(0.045,0.045,length)
-	line.CFrame=CFrame.lookAt((origin+endpoint)/2,endpoint)
-	line.Color=Color3.fromRGB(255,220,100)
-	line.Material=Enum.Material.Neon
-	line.Anchored=true
-	line.CanCollide=false
-	line.CanTouch=false
-	line.CanQuery=false
-	line.CastShadow=false
-	line.Parent=workspace
-	Debris:AddItem(line,0.055)
+	local direction=delta.Unit
+	local bullet=Instance.new("Part")
+	bullet.Name="StrikeVisualBullet"
+	bullet.Shape=Enum.PartType.Ball
+	bullet.Size=Vector3.new(0.12,0.12,0.26)
+	bullet.Color=Color3.fromRGB(190,143,77)
+	bullet.Material=Enum.Material.Metal
+	bullet.Anchored=true
+	bullet.CanCollide=false
+	bullet.CanTouch=false
+	bullet.CanQuery=false
+	bullet.CastShadow=false
+	bullet.CFrame=CFrame.lookAt(origin,origin+direction)
+	bullet.Parent=workspace
+	local duration=math.clamp(length/420,0.025,0.6)
+	local tween=TweenServiceBullet:Create(bullet,TweenInfo.new(duration,Enum.EasingStyle.Linear),{CFrame=CFrame.lookAt(endpoint,endpoint+direction)})
+	tween.Completed:Once(function() bullet:Destroy() end)
+	tween:Play()
+	Debris:AddItem(bullet,duration+0.2)
+end
+-- Local muzzle effect: a warm core and short, soft light, no persistent beam.
+local flashLight=Instance.new("PointLight")
+flashLight.Name="MuzzleLight"
+flashLight.Color=Color3.fromRGB(255,187,92)
+flashLight.Brightness=1.8
+flashLight.Range=7
+flashLight.Enabled=false
+flashLight.Parent=flash
+local flashEnd=-100
+local function updateMuzzle(muzzle)
+	local remaining=math.max(0,flashEnd-time())
+	local active=remaining>0
+	flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.14)
+	flash.Size=Vector3.new(0.38,0.38,0.58)*(0.65+0.35*math.clamp(remaining/0.045,0,1))
+	flash.Transparency=active and 0.1 or 1
+	flashLight.Enabled=active
 end
 predictShot=function(ray,rifle)
 	local char=player.Character
@@ -323,19 +349,19 @@ predictShot=function(ray,rifle)
 		if obstruction then endpoint=obstruction.Position end
 	end
 	local muzzle=rifle and rifleMuzzle or pistolMuzzle
-	drawTracer(muzzle.WorldPosition,endpoint)
+	drawBullet(muzzle.WorldPosition,endpoint)
 	-- Fictional arcade camera kick: visible lift, bounded burst and smooth recovery.
 	local strength=rifle and (aiming and 0.65 or 1) or 1
 	recoilTarget=math.min(recoilTarget+math.rad(1.5)*strength,math.rad(8))
 	kick=math.min(kick+0.075,0.16)
 	lastVisualShot=time()
 	shotAnim=1
-	flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
-	flash.Transparency=0.1
+	flashEnd=time()+0.045
+	updateMuzzle(muzzle)
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
-	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawTracer(a,b) end
+	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawBullet(a,b) end
 end)
 local reloadBlend=0
 local magazineBlend=0
@@ -397,9 +423,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			v.part.CFrame=cf*offset
 		end
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
-		flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
-		flash.Transparency=shotAnim>0.55 and 0.1 or 1
-		flash.Size=Vector3.new(0.32,0.32,0.4)*(0.65+0.35*shotAnim)
+		updateMuzzle(muzzle)
 		if pendingFire or (held and rifle) then
 			pendingFire=false
 			fire()
@@ -407,6 +431,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	else
 		pendingFire=false
 		flash.Transparency=1
+		flashLight.Enabled=false
+		flashEnd=-100
 		shotAnim=0
 		reloadBlend=0
 		magazineBlend=0
