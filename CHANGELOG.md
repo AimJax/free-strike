@@ -1,4 +1,11 @@
 # Changelog
+## v0.5 — Plant & Defuse
+- Two marked objective sites A/B, one virtual Spike assigned to a living Attacker at round start.
+- Server validates team, round membership, alive status, distance and objective state for pickup, plant and defuse. Interactions are instant in this prototype.
+- Dropped Spike can be recovered by Attackers; planted objective has 35-second timer. Defuse wins for Defenders, timer completion or elimination of all Defenders wins for Attackers. Eliminating Attackers after planting does not end the round.
+- HUD indicates carrier and objective state. No physical blast simulation or timed interaction animations.
+- Replace both scripts. Test with two clients: plant, defuse, timeout, carrier death, pickup and round reset. Runtime not verified.
+
 ## v0.4 — Round System
 - Solo practice when opposing team unavailable; rounds require both teams.
 - 8s preparation, 90s combat, 5s results, first to five round wins. Defenders win on timeout; elimination decides otherwise.
