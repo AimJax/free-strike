@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.6 - FPS Controller
+-- PROJECT STRIKE v0.9.7 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -158,10 +158,16 @@ CAS:BindAction("StrikeAim",function(_,state)
 end,true,Enum.UserInputType.MouseButton2,Enum.KeyCode.ButtonR3)
 CAS:BindAction("StrikeSlide",function(_,state)
 	if state==Enum.UserInputState.Begin and not shopOpen and not settingsOpen then
-		slideRemote:FireServer()
+		local camera=workspace.CurrentCamera
+		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not camera or not h or h.Health<=0 then return Enum.ContextActionResult.Sink end
+		local d=h.MoveDirection
+		if d.Magnitude<0.1 then d=camera.CFrame.LookVector end
+		d=Vector3.new(d.X,0,d.Z)
+		if d.Magnitude>0.1 then slideRemote:FireServer(d.Unit) end
 	end
 	return Enum.ContextActionResult.Sink
-end,true,Enum.KeyCode.LeftControl,Enum.KeyCode.ButtonR1)
+end,true,Enum.KeyCode.C,Enum.KeyCode.ButtonR1)
 CAS:SetTitle("StrikeSlide","Slide")
 CAS:SetPosition("StrikeSlide",UDim2.new(0.83,0,0.58,0))
 CAS:SetTitle("StrikeAim","Aim")
@@ -242,7 +248,7 @@ flash.Name="ShotGlow"
 flash.Shape=Enum.PartType.Ball
 flash.Material=Enum.Material.Neon
 flash.Color=Color3.fromRGB(255,204,105)
-flash.Size=Vector3.new(0.2,0.2,0.25)
+flash.Size=Vector3.new(0.32,0.32,0.4)
 flash.Anchored=true
 flash.CanCollide=false
 flash.CanTouch=false
@@ -290,6 +296,8 @@ predictShot=function(ray,rifle)
 	kick=math.min(kick+0.075,0.16)
 	lastVisualShot=time()
 	shotAnim=1
+	flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
+	flash.Transparency=0.1
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
@@ -314,7 +322,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	end
 	recoil+=(recoilTarget-recoil)*(1-math.exp(-dt*24))
 	kick*=math.exp(-dt*13)
-	shotAnim=math.max(0,shotAnim-dt*12)
+	shotAnim=math.max(0,1-(time()-lastVisualShot)/0.14)
+	local firePose=shotAnim*shotAnim
 	local sliding=visible and player:GetAttribute("StrikeSliding")==true
 	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*14))
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
@@ -327,19 +336,20 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-5)*slideBlend)
+		camera.CFrame=lastBase*CFrame.new(0,-0.85*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-5)*slideBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
-		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.035*shotAnim)*CFrame.Angles(-reloadBlend*0.65+0.04*shotAnim,0,0.08*slideBlend)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.65+0.11*firePose,0,0.08*slideBlend)
 		for _,v in pieces do
 			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
 			v.part.CFrame=cf*v.offset
 		end
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
 		flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
-		flash.Transparency=shotAnim>0.65 and 0.15 or 1
+		flash.Transparency=shotAnim>0.55 and 0.1 or 1
+		flash.Size=Vector3.new(0.32,0.32,0.4)*(0.65+0.35*shotAnim)
 		if pendingFire or (held and rifle) then
 			pendingFire=false
 			fire()
@@ -624,7 +634,7 @@ task.spawn(function()
 	end
 end)
 
--- Agent selection uses Z/X/C/V in preparation or solo practice.
+-- Agent selection uses Z/X/G/V in preparation or solo practice.
 local ability = RS:WaitForChild("StrikeAbility")
 local agentHud = Instance.new("TextLabel")
 agentHud.AnchorPoint = Vector2.new(0.5,1)
@@ -642,7 +652,7 @@ ac.Parent = agentHud
 local al = Instance.new("UITextSizeConstraint")
 al.MaxTextSize = 16
 al.Parent = agentHud
-local choices = {{"Phantom",Enum.KeyCode.Z},{"Volt",Enum.KeyCode.X},{"Pulse",Enum.KeyCode.C},{"Echo",Enum.KeyCode.V}}
+local choices = {{"Phantom",Enum.KeyCode.Z},{"Volt",Enum.KeyCode.X},{"Pulse",Enum.KeyCode.G},{"Echo",Enum.KeyCode.V}}
 local panel = Instance.new("Frame")
 panel.Size = UDim2.new(0.8,0,0,38)
 panel.AnchorPoint = Vector2.new(0.5,0)
@@ -838,11 +848,11 @@ do
 				UIS.MouseBehavior=Enum.MouseBehavior.Default
 				UIS.MouseIconEnabled=true
 			end
-			if phase=="Practice" then hint.Text="LATIHAN  |  Z/X/C/V: agent  •  Q: ability  •  1/2: senjata  •  R: reload"
-			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/C/V: pilih agent" or "Menyiapkan ronde..."
+			if phase=="Practice" then hint.Text="LATIHAN  |  Z/X/G/V: agent  •  Q: ability  •  1/2: senjata  •  R: reload"
+			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/G/V: pilih agent" or "Menyiapkan ronde..."
 			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  RMB: aim  •  1/2: senjata"
 			else hint.Text="Menunggu ronde berikutnya" end
-			hint.Text=hint.Text.."  •  Ctrl: slide  •  M: settings"
+			hint.Text=hint.Text.."  •  C: slide  •  M: settings"
 			hint.Visible=not shopOpen and not settingsOpen and not UIS.TouchEnabled
 			task.wait(0.12)
 		end
@@ -957,7 +967,7 @@ do
 			local phase=RS:GetAttribute("StrikePhase")
 			label.Visible=h~=nil and h.Health>0 and player:GetAttribute("StrikeInRound")==true and not shopOpen and not settingsOpen and (phase=="Live" or phase=="Practice")
 			local remaining=math.max(0,(player:GetAttribute("StrikeSlideReady") or 0)-workspace:GetServerTimeNow())
-			label.Text=player:GetAttribute("StrikeSliding") and "SLIDING" or (remaining>0 and string.format("SLIDE | %.1fs",remaining) or "SLIDE | CTRL")
+			label.Text=player:GetAttribute("StrikeSliding") and "SLIDING" or (remaining>0 and string.format("SLIDE | %.1fs",remaining) or "SLIDE | C")
 			task.wait(0.1)
 		end
 	end)
