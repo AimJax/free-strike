@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.8 - FPS Controller
+-- PROJECT STRIKE v0.9 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -103,6 +103,8 @@ gun.OnClientEvent:Connect(function(kind)
 	task.delay(0.15,function() if hitId == id then hitmark.Visible = false end end)
 end)
 local held = false
+local recoil = 0
+local kick = 0
 local shopOpen = false
 local nextFire = 0
 local function fire()
@@ -116,9 +118,10 @@ local function fire()
 	if time() < nextFire then return end
 	nextFire = time() + (rifle and 0.14 or 0.34)
 	gun:FireServer("Fire",camera.CFrame.LookVector)
-	camera.CFrame *= CFrame.Angles(math.rad(rifle and 0.65 or 1.0),0,0)
+	-- Visual recoil is applied after the camera update, on server-confirmed shots.
 end
 CAS:BindAction("StrikeFire",function(_,state)
+	if shopOpen then held=false return Enum.ContextActionResult.Pass end
 	if state == Enum.UserInputState.Begin then
 		held = true
 		fire()
@@ -143,27 +146,57 @@ bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
 UIS.WindowFocusReleased:Connect(function() held = false end)
 player.CharacterAdded:Connect(function() held = false end)
--- Simple local-only placeholder weapon, not a finished animated viewmodel.
-local view = Instance.new("Part")
-view.Name = "StrikeViewmodel"
-view.Size = Vector3.new(0.32,0.35,1.4)
-view.Color = Color3.fromRGB(45,52,65)
-view.Material = Enum.Material.Metal
-view.Anchored = true
-view.CanCollide = false
-view.CanTouch = false
-view.CanQuery = false
-view.CastShadow = false
-view.Parent = workspace
-RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function()
-	local camera = workspace.CurrentCamera
-	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not camera or not h or h.Health <= 0 then view.Transparency = 1 return end
-	view.Transparency = 0
-	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
-	if shopOpen then view.Transparency = 1 end
-	view.Size = Vector3.new(0.32,0.35,rifle and 1.4 or 0.65)
-	view.CFrame = camera.CFrame * CFrame.new(0.65,-0.55,-1.25)
+-- Stylized local game weapon, procedural reload and recoil.
+local view = Instance.new("Model")
+view.Name="StrikeViewmodel"
+view.Parent=workspace
+local pieces={}
+local function piece(name,size,offset,color,rifleOnly)
+	local p=Instance.new("Part")
+	p.Name=name
+	p.Size=size
+	p.Color=color
+	p.Material=Enum.Material.SmoothPlastic
+	p.Anchored=true
+	p.CanCollide=false
+	p.CanTouch=false
+	p.CanQuery=false
+	p.CastShadow=false
+	p.Parent=view
+	table.insert(pieces,{part=p,offset=offset,rifleOnly=rifleOnly})
+end
+local graphite=Color3.fromRGB(43,53,66)
+local trim=Color3.fromRGB(80,195,180)
+piece("Body",Vector3.new(0.27,0.30,0.65),CFrame.new(),graphite)
+piece("Grip",Vector3.new(0.19,0.38,0.22),CFrame.new(0,-0.24,0.17),graphite)
+piece("Accent",Vector3.new(0.28,0.045,0.39),CFrame.new(0,0.16,0),trim)
+piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0.55),graphite,true)
+piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true)
+piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
+gun.OnClientEvent:Connect(function(kind)
+	if kind=="Shot" then recoil=math.min(recoil+0.018,0.08) kick=0.12 end
+end)
+local reloadBlend=0
+RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function(dt)
+	local camera=workspace.CurrentCamera
+	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local visible=camera and h and h.Health>0 and not shopOpen and player:GetAttribute("StrikeInRound")
+	local rifle=player:GetAttribute("StrikeWeapon")=="Rifle"
+	recoil*=math.exp(-dt*12)
+	kick*=math.exp(-dt*15)
+	local target=player:GetAttribute("StrikeReloading") and 1 or 0
+	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
+	if visible then
+		camera.CFrame*=CFrame.Angles(recoil,0,0)
+		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.025
+		local cf=camera.CFrame*CFrame.new(0.65,-0.55-reloadBlend*0.45+bob,-1.25+kick)*CFrame.Angles(-reloadBlend*0.65,0,0)
+		for _,v in pieces do
+			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
+			v.part.CFrame=cf*v.offset
+		end
+	else
+		for _,v in pieces do v.part.Transparency=1 end
+	end
 end)
 
 -- Team HUD: reflects replicated team and live roster.
@@ -342,7 +375,7 @@ local close = shopText("TUTUP [B]",0.81,0.14,true)
 close.Modal = true
 local function eligible()
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	return RS:GetAttribute("StrikePhase")=="Prep" and player:GetAttribute("StrikeInRound") and h and h.Health>0
+	return RS:GetAttribute("StrikeBuyOpen")==true and RS:GetAttribute("StrikePhase")=="Prep" and player:GetAttribute("StrikeInRound") and h and h.Health>0
 end
 local function setShop(open)
 	if open and not eligible() then return end
@@ -387,6 +420,7 @@ for _,key in {"StrikeCredits","StrikeOwnRifle","StrikeInRound"} do
 	player:GetAttributeChangedSignal(key):Connect(updateShop)
 end
 RS:GetAttributeChangedSignal("StrikePhase"):Connect(updateShop)
+RS:GetAttributeChangedSignal("StrikeBuyOpen"):Connect(updateShop)
 player.CharacterAdded:Connect(function() setShop(false) end)
 task.spawn(function()
 	while gui.Parent do updateShop() task.wait(0.25) end
@@ -513,3 +547,91 @@ task.spawn(function()
 		task.wait(0.15)
 	end
 end)
+
+-- Kill feed, limited to four entries, and teammate spectator.
+do
+	local feed=Instance.new("Frame")
+	feed.AnchorPoint=Vector2.new(1,0)
+	feed.Position=UDim2.new(0.98,0,0.28,0)
+	feed.Size=UDim2.new(0.34,0,0,110)
+	feed.BackgroundTransparency=1
+	feed.Parent=gui
+	local layout=Instance.new("UIListLayout")
+	layout.Padding=UDim.new(0,3)
+	layout.Parent=feed
+	local entries={}
+	gun.OnClientEvent:Connect(function(kind,killer,victim,weapon)
+		if kind~="Kill" then return end
+		local line=Instance.new("TextLabel")
+		line.Size=UDim2.new(1,0,0,24)
+		line.BackgroundColor3=Color3.fromRGB(22,30,40)
+		line.TextColor3=Color3.new(1,1,1)
+		line.TextScaled=true
+		line.Font=Enum.Font.GothamBold
+		line.Text=tostring(killer).." > "..tostring(victim).." ["..tostring(weapon).."]"
+		line.Parent=feed
+		table.insert(entries,line)
+		if #entries>4 then table.remove(entries,1):Destroy() end
+		task.delay(5,function()
+			local index=table.find(entries,line)
+			if index then table.remove(entries,index) line:Destroy() end
+		end)
+	end)
+	local watching
+	local label=Instance.new("TextLabel")
+	label.AnchorPoint=Vector2.new(0.5,1)
+	label.Position=UDim2.new(0.5,0,0.94,0)
+	label.Size=UDim2.new(0.7,0,0,30)
+	label.BackgroundColor3=Color3.fromRGB(20,25,35)
+	label.TextColor3=Color3.new(1,1,1)
+	label.TextScaled=true
+	label.Visible=false
+	label.Parent=gui
+	local function candidates()
+		local list={}
+		for _,p in Players:GetPlayers() do
+			local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if p~=player and p.Team==player.Team and p:GetAttribute("StrikeInRound") and h and h.Health>0 then table.insert(list,p) end
+		end
+		table.sort(list,function(a,b) return a.UserId<b.UserId end)
+		return list
+	end
+	local function cycle()
+		local list=candidates()
+		if #list==0 then watching=nil return end
+		watching=list[(table.find(list,watching) or 0)%#list+1]
+	end
+	CAS:BindAction("StrikeSpectate",function(_,state)
+		if state==Enum.UserInputState.Begin and label.Visible then cycle() end
+		return Enum.ContextActionResult.Sink
+	end,false,Enum.KeyCode.N)
+	task.spawn(function()
+		while gui.Parent do
+			local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			local camera=workspace.CurrentCamera
+			local dead=not h or h.Health<=0 or not player:GetAttribute("StrikeInRound")
+			local spectate=dead and RS:GetAttribute("StrikePhase")=="Live"
+			label.Visible=spectate
+			if spectate and camera then
+				local list=candidates()
+				if not table.find(list,watching) then watching=list[1] end
+				if watching then
+					player.CameraMode=Enum.CameraMode.Classic
+					camera.CameraType=Enum.CameraType.Custom
+					camera.CameraSubject=watching.Character:FindFirstChildOfClass("Humanoid")
+					label.Text="SPECTATING "..watching.Name.." | N: berikutnya"
+				else
+					camera.CameraType=Enum.CameraType.Scriptable
+					camera.CFrame=CFrame.lookAt(Vector3.new(0,75,65),Vector3.new(0,0,0))
+					label.Text="Menunggu ronde berikutnya"
+				end
+			elseif camera and h and h.Health>0 then
+				watching=nil
+				camera.CameraType=Enum.CameraType.Custom
+				camera.CameraSubject=h
+				if not shopOpen then player.CameraMode=Enum.CameraMode.LockFirstPerson end
+			end
+			task.wait(0.25)
+		end
+	end)
+end
