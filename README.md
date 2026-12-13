@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.2 — FPS controller, training arena dan Gun System. Target akhir: tactical FPS 5v5 original.
+V0.3 — FPS controller, training arena, Gun System dan Team System. Target akhir: tactical FPS 5v5 original.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -8,7 +8,7 @@ V0.2 — FPS controller, training arena dan Gun System. Target akhir: tactical F
 4. F5 (Play), bukan Run. Cek arena, crosshair, HP, WASD, mouse, Shift untuk sprint dan Space untuk lompat.
 5. Shift+F5 untuk stop. Simpan project.
 
-Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Senjata latihan tersedia; belum ada damage antarpemain, tim, ronde atau pertandingan 5v5. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
+Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan permintaan sprint dasar. Belum merupakan anti-cheat movement lengkap. Sentuhan dan gamepad belum diuji. Tim dan damage antarlawan tersedia; ronde dan objective 5v5 belum tersedia. Belum diuji langsung di Studio. GitHub tidak sinkron otomatis.
 
 ## v0.2 — Gun System
 - Rifle 30 ammo, pistol 12 ammo; server validates equipped weapon, magazine, reload, fire interval and raycast from character head.
@@ -17,3 +17,10 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 - Controls: mouse left / Fire, R reload, 1 rifle, 2 pistol. Infinite reserve ammo for training.
 - Replace both existing scripts with v0.2; no additional script or manual RemoteEvent required.
 - Studio runtime, multiplayer, mobile and recoil behavior not verified; not full anti-cheat.
+
+## v0.3 — Team System
+- Balanced assignment on join, up to five players per team; excess players rejected. Set Roblox experience server capacity to 10 separately.
+- Attackers and Defenders team spawns; enemy-only PvP damage, no friendly fire; Kills and Deaths leaderstats; normal automatic respawn.
+- Team roster HUD and existing training targets/weapons retained.
+- Test with Server & Clients (2–3 clients): opposing teams, same-team damage blocked, enemy hit and kill, respawn, scoreboard. Spawn protection and mobile UI need runtime verification.
+- No round system or objectives yet. Studio runtime not verified.
