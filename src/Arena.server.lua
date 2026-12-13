@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.8 - Foundry
+-- PROJECT STRIKE v0.9 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -114,7 +114,7 @@ local function teamSpawn(team, z)
 	p.TeamColor = team.TeamColor
 	p.BrickColor = team.TeamColor
 	p.AllowTeamChangeOnTouch = false
-	p.Duration = 3
+	p.Duration = 0
 	p.Parent = map
 	return p
 end
@@ -134,6 +134,8 @@ sprint.Name = "StrikeSprint"
 sprint.Parent = ReplicatedStorage
 local last = {}
 local phase = "Waiting"
+local liveDeadline = 0
+local buyOpen = false
 local roster = {}
 local loading = {}
 local scoreA, scoreD, roundNumber = 0, 0, 0
@@ -283,7 +285,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 	local config = guns[s.weapon]
 	local now = time()
 	if action == "Buy" then
-		if phase ~= "Prep" or value ~= "Rifle" then return end
+		if phase ~= "Prep" or not buyOpen or value ~= "Rifle" then return end
 		if s.owned.Rifle then gun:FireClient(player,"Shop","Rifle sudah dimiliki") return end
 		local balance = credits[player] or 0
 		if balance < guns.Rifle.Price then gun:FireClient(player,"Shop","Credits tidak cukup") return end
@@ -323,6 +325,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		s.lastShot = now
 		s.ammo[s.weapon] -= 1
 		sync(player,s)
+		gun:FireClient(player,"Shot")
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = {character}
@@ -358,6 +361,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 						local kills = stats and stats:FindFirstChild("Kills")
 						if kills then kills.Value += 1 end
 						setCredits(player,(credits[player] or 0)+200)
+						gun:FireAllClients("Kill",player.Name,victim.Name,s.weapon)
 					end
 				end
 			end
@@ -474,11 +478,15 @@ local function assignObjective()
 end
 local function near(p,pos,team)
 	local root = living(p)
-	return phase=="Live" and p.Team==team and root and (root.Position-pos).Magnitude<=9
+	if phase~="Live" or p.Team~=team or not root or (root.Position-pos).Magnitude>9 then return false end
+	local params=RaycastParams.new()
+	params.FilterType=Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances={p.Character}
+	return Workspace:Raycast(root.Position,pos-root.Position,params)==nil
 end
 for _,site in sites do
 	site.prompt.Triggered:Connect(function(p)
-		if objective.state~="Carried" or objective.carrier~=p or not near(p,site.marker.Position,attackers) then return end
+		if time()>=liveDeadline or objective.state~="Carried" or objective.carrier~=p or not near(p,site.marker.Position,attackers) then return end
 		objective.state="Planted"
 		objective.site=site.name
 		objective.carrier=nil
@@ -519,7 +527,7 @@ ability.OnServerEvent:Connect(function(p,action,value)
 	local root=living(p)
 	if not root then return end
 	if action=="Select" then
-		if (phase~="Prep" and phase~="Practice") or typeof(value)~="string" or not agents[value] then return end
+		if (phase~="Practice" and (phase~="Prep" or not buyOpen)) or typeof(value)~="string" or not agents[value] then return end
 		agentChoice[p]=value
 		p:SetAttribute("StrikeAgent",value)
 		-- Selecting again cannot bypass the cooldown in practice.
@@ -580,6 +588,7 @@ ability.OnServerEvent:Connect(function(p,action,value)
 	p:SetAttribute("StrikeAbilityReady",abilityReady[p])
 	ability:FireClient(p,"Used",name)
 end)
+ReplicatedStorage:SetAttribute("StrikeBuyOpen",false)
 local function publish(name, seconds, message)
 	if phase ~= name then
 		-- Keep training targets visible and interactive only in solo practice.
@@ -671,15 +680,20 @@ while true do
 		end
 	end
 	freeze(true)
+	buyOpen=true
+	ReplicatedStorage:SetAttribute("StrikeBuyOpen",true)
 	for t = PREP_TIME,1,-1 do
 		publish("Prep",t,"BUY PHASE | B untuk toko")
 		task.wait(1)
 	end
+	buyOpen=false
+	ReplicatedStorage:SetAttribute("StrikeBuyOpen",false)
 	local a,d = aliveCounts()
 	local winner
 	if a>0 and d>0 and hasBoth() then
 		freeze(false)
 		local endAt = time()+ROUND_TIME
+		liveDeadline=endAt
 		publish("Live",ROUND_TIME,"Bawa Spike ke Site A atau B")
 		assignObjective()
 		while true do
