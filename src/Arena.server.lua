@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.12 - Foundry
+-- PROJECT STRIKE v0.9.13 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -196,6 +196,7 @@ local function setup(player)
 	local function characterAdded(character)
 		stopSlide(player)
 		sprinting[player]=nil
+		player:SetAttribute("StrikeSprinting",false)
 		slideReady[player]=0
 		player:SetAttribute("StrikeSliding",false)
 		player:SetAttribute("StrikeSlideReady",0)
@@ -227,6 +228,7 @@ local function setup(player)
 	player:SetAttribute("StrikeAgent","Phantom")
 	resetAbility(player)
 	player:SetAttribute("StrikeInRound",false)
+	player:SetAttribute("StrikeSprinting",false)
 end
 Players.PlayerAdded:Connect(setup)
 for _, player in Players:GetPlayers() do setup(player) end
@@ -239,6 +241,7 @@ sprint.OnServerEvent:Connect(function(player, enabled)
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if h and h.Health > 0 then
 		sprinting[player]=enabled
+		player:SetAttribute("StrikeSprinting",enabled)
 		if not sliding[player] then h.WalkSpeed = enabled and 28 or 16 end
 	end
 end)
@@ -282,7 +285,7 @@ slide.OnServerEvent:Connect(function(p,requested)
 	p:SetAttribute("StrikeSlideStart",now)
 	p:SetAttribute("StrikeSlideDuration",duration)
 	p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 28 or 16)
-	h.WalkSpeed=36
+	h.WalkSpeed=44
 	p:SetAttribute("StrikeSliding",true)
 	-- Client supplies the direction each render frame; server owns approval,
 	-- duration, maximum speed, cooldown and collision cancellation.
@@ -293,7 +296,7 @@ slide.OnServerEvent:Connect(function(p,requested)
 		local t=math.clamp((Workspace:GetServerTimeNow()-now)/duration,0,1)
 		local u=math.clamp((t-0.2)/0.8,0,1)
 		local finish=sprinting[p] and 28 or 16
-		h.WalkSpeed=36+(finish-36)*u*u*(3-2*u)
+		h.WalkSpeed=44+(finish-44)*u*u*(3-2*u)
 		p:SetAttribute("StrikeSlideExitSpeed",finish)
 		task.wait(0.08)
 	end
@@ -722,7 +725,8 @@ local function aliveCounts()
 end
 local function freeze(enabled)
 	for p in pairs(roster) do
-		if enabled then sprinting[p]=nil end
+		sprinting[p]=nil
+		p:SetAttribute("StrikeSprinting",false)
 		stopSlide(p)
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		if h and h.Health > 0 then
