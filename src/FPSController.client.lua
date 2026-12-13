@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.1 - FPS Controller
+-- PROJECT STRIKE v0.2 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -61,3 +61,101 @@ CAS:SetTitle("StrikeSprint","Sprint")
 CAS:SetPosition("StrikeSprint",UDim2.new(0.75,0,0.4,0))
 UIS.WindowFocusReleased:Connect(function() sprint:FireServer(false) end)
 print("[PROJECT STRIKE] FPS Controller Ready!")
+
+local gun = game:GetService("ReplicatedStorage"):WaitForChild("StrikeGun")
+local RunService = game:GetService("RunService")
+local ammo = Instance.new("TextLabel")
+ammo.AnchorPoint = Vector2.new(1,0)
+ammo.Position = UDim2.new(0.96,0,0.76,0)
+ammo.Size = UDim2.fromOffset(165,44)
+ammo.BackgroundColor3 = Color3.fromRGB(20,25,35)
+ammo.TextColor3 = Color3.new(1,1,1)
+ammo.Font = Enum.Font.GothamBold
+ammo.TextScaled = true
+ammo.Parent = gui
+local round = Instance.new("UICorner")
+round.CornerRadius = UDim.new(0,8)
+round.Parent = ammo
+local function updateAmmo()
+	ammo.Text = (player:GetAttribute("StrikeWeapon") or "...").." | "..(player:GetAttribute("StrikeReloading") and "Reload..." or tostring(player:GetAttribute("StrikeAmmo") or 0))
+end
+for _, key in {"StrikeWeapon","StrikeAmmo","StrikeReloading"} do
+	player:GetAttributeChangedSignal(key):Connect(updateAmmo)
+end
+updateAmmo()
+local hitmark = Instance.new("TextLabel")
+hitmark.AnchorPoint = Vector2.new(0.5,0.5)
+hitmark.Position = UDim2.fromScale(0.5,0.5)
+hitmark.Size = UDim2.fromOffset(40,40)
+hitmark.BackgroundTransparency = 1
+hitmark.Text = "×"
+hitmark.TextSize = 34
+hitmark.TextColor3 = Color3.fromRGB(255,100,100)
+hitmark.Visible = false
+hitmark.Parent = gui
+local hitId = 0
+gun.OnClientEvent:Connect(function(kind)
+	if kind ~= "Hit" then return end
+	hitId += 1
+	local id = hitId
+	hitmark.Visible = true
+	task.delay(0.15,function() if hitId == id then hitmark.Visible = false end end)
+end)
+local held = false
+local nextFire = 0
+local function fire()
+	local camera = workspace.CurrentCamera
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not camera or not h or h.Health <= 0 or player:GetAttribute("StrikeReloading") or (player:GetAttribute("StrikeAmmo") or 0) <= 0 then return end
+	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
+	if time() < nextFire then return end
+	nextFire = time() + (rifle and 0.14 or 0.34)
+	gun:FireServer("Fire",camera.CFrame.LookVector)
+	camera.CFrame *= CFrame.Angles(math.rad(rifle and 0.65 or 1.0),0,0)
+end
+CAS:BindAction("StrikeFire",function(_,state)
+	if state == Enum.UserInputState.Begin then
+		held = true
+		fire()
+	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then held = false end
+	return Enum.ContextActionResult.Sink
+end,true,Enum.UserInputType.MouseButton1,Enum.KeyCode.ButtonR2)
+CAS:SetTitle("StrikeFire","Fire")
+CAS:SetPosition("StrikeFire",UDim2.new(0.75,0,0.15,0))
+RunService.RenderStepped:Connect(function()
+	if held and player:GetAttribute("StrikeWeapon") == "Rifle" then fire() end
+end)
+local function bind(name,title,position,action,value,...)
+	CAS:BindAction(name,function(_,state)
+		if state == Enum.UserInputState.Begin then gun:FireServer(action,value) end
+		return Enum.ContextActionResult.Sink
+	end,true,...)
+	CAS:SetTitle(name,title)
+	CAS:SetPosition(name,position)
+end
+bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R,Enum.KeyCode.ButtonX)
+bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
+bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
+UIS.WindowFocusReleased:Connect(function() held = false end)
+player.CharacterAdded:Connect(function() held = false end)
+-- Simple local-only placeholder weapon, not a finished animated viewmodel.
+local view = Instance.new("Part")
+view.Name = "StrikeViewmodel"
+view.Size = Vector3.new(0.32,0.35,1.4)
+view.Color = Color3.fromRGB(45,52,65)
+view.Material = Enum.Material.Metal
+view.Anchored = true
+view.CanCollide = false
+view.CanTouch = false
+view.CanQuery = false
+view.CastShadow = false
+view.Parent = workspace
+RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function()
+	local camera = workspace.CurrentCamera
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not camera or not h or h.Health <= 0 then view.Transparency = 1 return end
+	view.Transparency = 0
+	local rifle = player:GetAttribute("StrikeWeapon") == "Rifle"
+	view.Size = Vector3.new(0.32,0.35,rifle and 1.4 or 0.65)
+	view.CFrame = camera.CFrame * CFrame.new(0.65,-0.55,-1.25)
+end)
