@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.11 - Foundry
+-- PROJECT STRIKE v0.9.12 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -167,11 +167,11 @@ local function stopSlide(p)
 	if not s then return end
 	sliding[p]=nil
 	if p.Parent==Players then
-		p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 23 or 16)
+		p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 28 or 16)
 		p:SetAttribute("StrikeSliding",false)
 	end
 	if s.root.Parent and s.h.Health>0 then
-		s.h.WalkSpeed=(phase=="Live" or phase=="Practice") and (sprinting[p] and 23 or 16) or 0
+		s.h.WalkSpeed=(phase=="Live" or phase=="Practice") and (sprinting[p] and 28 or 16) or 0
 		s.h.AutoRotate=s.autoRotate
 	end
 end
@@ -239,7 +239,7 @@ sprint.OnServerEvent:Connect(function(player, enabled)
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if h and h.Health > 0 then
 		sprinting[player]=enabled
-		if not sliding[player] then h.WalkSpeed = enabled and 23 or 16 end
+		if not sliding[player] then h.WalkSpeed = enabled and 28 or 16 end
 	end
 end)
 -- Short arcade slide; server owns movement while active.
@@ -273,7 +273,7 @@ slide.OnServerEvent:Connect(function(p,requested)
 		return Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*1.6,params)~=nil
 	end
 	if blocked() then return end
-	local duration=1.15
+	local duration=1.5
 	local s={root=root,h=h,autoRotate=h.AutoRotate}
 	sliding[p]=s
 	slideReady[p]=now+3
@@ -281,7 +281,7 @@ slide.OnServerEvent:Connect(function(p,requested)
 	p:SetAttribute("StrikeSlideDirection",dir)
 	p:SetAttribute("StrikeSlideStart",now)
 	p:SetAttribute("StrikeSlideDuration",duration)
-	p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 23 or 16)
+	p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 28 or 16)
 	h.WalkSpeed=36
 	p:SetAttribute("StrikeSliding",true)
 	-- Client supplies the direction each render frame; server owns approval,
@@ -292,7 +292,7 @@ slide.OnServerEvent:Connect(function(p,requested)
 		if blocked() then break end
 		local t=math.clamp((Workspace:GetServerTimeNow()-now)/duration,0,1)
 		local u=math.clamp((t-0.2)/0.8,0,1)
-		local finish=sprinting[p] and 23 or 16
+		local finish=sprinting[p] and 28 or 16
 		h.WalkSpeed=36+(finish-36)*u*u*(3-2*u)
 		p:SetAttribute("StrikeSlideExitSpeed",finish)
 		task.wait(0.08)
