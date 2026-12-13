@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.24 - FPS Controller
+-- PROJECT STRIKE v0.9.25 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -324,6 +324,28 @@ local rightGlove=prop("RightGlove",Vector3.new(0.22,0.23,0.24),gloveColor)
 local rightSleeve=prop("RightSleeve",Vector3.new(0.24,0.24,0.65),sleeveColor)
 local leftGlove=prop("LeftGlove",Vector3.new(0.22,0.24,0.23),gloveColor)
 local leftSleeve=prop("LeftSleeve",Vector3.new(0.24,0.24,0.65),sleeveColor)
+local rightUpper=prop("RightUpperSleeve",Vector3.new(0.25,0.25,0.45),sleeveColor)
+local leftUpper=prop("LeftUpperSleeve",Vector3.new(0.25,0.25,0.45),sleeveColor)
+local function placeSegment(p,a,b,width)
+	local length=math.max(0.03,(b-a).Magnitude)
+	p.Size=Vector3.new(width,width,length)
+	p.CFrame=CFrame.lookAt((a+b)/2,b)
+	p.Transparency=0
+end
+local function placeBentArm(glove,forearm,upper,hand,shoulder,bend)
+	local wrist=hand.Position
+	local delta=wrist-shoulder
+	local distance=math.max(delta.Magnitude,0.01)
+	local axis=delta/distance
+	local perpendicular=bend-axis*bend:Dot(axis)
+	if perpendicular.Magnitude<0.01 then perpendicular=axis:Cross(Vector3.yAxis) end
+	if perpendicular.Magnitude<0.01 then perpendicular=axis:Cross(Vector3.xAxis) end
+	local elbow=(shoulder+wrist)/2+perpendicular.Unit*math.clamp(0.28-distance*0.08,0.10,0.25)
+	glove.CFrame=hand
+	glove.Transparency=0
+	placeSegment(upper,shoulder,elbow,0.25)
+	placeSegment(forearm,elbow,wrist,0.23)
+end
 local function placeArm(glove,sleeve,hand,elbow)
 	glove.CFrame=hand
 	local delta=hand.Position-elbow
@@ -348,14 +370,14 @@ end
 -- Original FPS screen-space animation, with a fast sweep and longer settle.
 -- Vertical screen-space katana animation. The blade stays in its own
 -- local Y/Z plane; no lateral translation or yaw during the slash.
+-- Cosmetic vertical animation: no yaw or roll, and modest pitch only.
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.10,CFrame.new(0,0.24*side,0.12)*CFrame.Angles(0.68*side,0,0)},
-		{0.18,CFrame.new(0,0.32*side,0.06)*CFrame.Angles(0.95*side,0,0)},
-		{0.29,CFrame.new(0,-0.38*side,-0.10)*CFrame.Angles(-0.95*side,0,0)},
-		{0.38,CFrame.new(0,-0.25*side,0.08)*CFrame.Angles(-0.65*side,0,0)},
-		{0.52,CFrame.new(0,-0.045*side,0.025)*CFrame.Angles(-0.10*side,0,0)},
+		{0.12,CFrame.new(0,0.18*side,0.08)*CFrame.Angles(0.10*side,0,0)},
+		{0.18,CFrame.new(0,0.23*side,0.04)*CFrame.Angles(0.14*side,0,0)},
+		{0.30,CFrame.new(0,-0.29*side,-0.08)*CFrame.Angles(-0.14*side,0,0)},
+		{0.41,CFrame.new(0,-0.19*side,0.03)*CFrame.Angles(-0.09*side,0,0)},
 		{0.61,CFrame.new()}
 	}
 	return samplePose(frames,math.clamp(t,0,0.61))
@@ -721,7 +743,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local attackWeight=1-ease((elapsed-0.50)/0.11)
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
-			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.70-0.28*equip+0.06*stride*run,0,0)*meleePose(elapsed,meleeSide)*CFrame.Angles(0,0,0.07*stride*run)
+			cf=camera.CFrame*CFrame.new(0.48,-0.62+bob+idle-0.35*equip-0.12*run,-1.40+0.12*equip)*CFrame.Angles(0.08,0,0)*meleePose(elapsed,meleeSide)
 			katanaRibbon.Enabled=false
 		else
 			katanaRibbon.Enabled=false
@@ -746,8 +768,15 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		if melee then
 			leftHand=cf*CFrame.new(-0.04,-0.025,0.36)*CFrame.Angles(-0.12,0,0.1)
 		end
-		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
-		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
+		if melee then
+			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,(camera.CFrame*CFrame.new(0.68,-0.78,-0.18)).Position,camera.CFrame:VectorToWorldSpace(Vector3.new(0.7,-1,0)))
+			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,(camera.CFrame*CFrame.new(-0.43,-0.78,-0.18)).Position,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.7,-1,0)))
+		else
+			rightUpper.Transparency=1
+			leftUpper.Transparency=1
+			placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
+			placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
+		end
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
 		if melee then flash.Transparency=1 flashLight.Enabled=false flashEnd=-100 else updateMuzzle(muzzle) end
 		if pendingFire or (held and rifle) then
