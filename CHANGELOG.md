@@ -1,4 +1,12 @@
 # Changelog
+## v0.2 — Gun System
+- Rifle 30 ammo, pistol 12 ammo; server validates equipped weapon, magazine, reload, fire interval and raycast from character head.
+- Five regenerating practice targets; damage only affects targets, not other players yet.
+- Client ammo HUD, hitmarker, basic camera recoil, automatic rifle, semi-automatic pistol, placeholder weapon block, keyboard/gamepad/touch controls.
+- Controls: mouse left / Fire, R reload, 1 rifle, 2 pistol. Infinite reserve ammo for training.
+- Replace both existing scripts with v0.2; no additional script or manual RemoteEvent required.
+- Studio runtime, multiplayer, mobile and recoil behavior not verified; not full anti-cheat.
+
 ## v0.1
 - Arena latihan 150x150, dinding, cover, spawn.
 - Kamera first person, crosshair hijau, HUD HP.
