@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.20 - FPS Controller
+-- PROJECT STRIKE v0.9.21 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -278,7 +278,22 @@ for i=0,6 do
 	katanaPiece("KatanaBlade",Vector3.new(0.065,0.19,0.27),CFrame.new(0,y,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(190,205,219))
 	katanaPiece("KatanaEdge",Vector3.new(0.045,0.045,0.27),CFrame.new(0,y-0.075,z)*CFrame.Angles(angle,0,0),Color3.fromRGB(235,242,250))
 end
-katanaPiece("KatanaTip",Vector3.new(0.045,0.10,0.17),CFrame.new(0,0.53,-1.78)*CFrame.Angles(0.55,0,0),Color3.fromRGB(225,235,245))
+local katanaTip=katanaPiece("KatanaTip",Vector3.new(0.045,0.10,0.17),CFrame.new(0,0.53,-1.78)*CFrame.Angles(0.55,0,0),Color3.fromRGB(225,235,245))
+local katanaRibbon=Instance.new("Trail")
+local trailA=Instance.new("Attachment")
+local trailB=Instance.new("Attachment")
+trailA.Position=Vector3.new(0,0,-0.06)
+trailB.Position=Vector3.new(0,0,0.06)
+trailA.Parent=katanaTip
+trailB.Parent=katanaTip
+katanaRibbon.Attachment0=trailA
+katanaRibbon.Attachment1=trailB
+katanaRibbon.Color=ColorSequence.new(Color3.fromRGB(226,240,255))
+katanaRibbon.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.64),NumberSequenceKeypoint.new(1,1)})
+katanaRibbon.Lifetime=0.075
+katanaRibbon.MinLength=0.025
+katanaRibbon.Enabled=false
+katanaRibbon.Parent=katanaTip
 local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 -- Stylized first-person sleeves and gloves, independent of the avatar rig.
 -- These are cosmetic keyframed props, not a physical weapon simulation.
@@ -324,15 +339,20 @@ local function samplePose(frames,t)
 	return frames[#frames][2]
 end
 -- Artistic poses expressed in viewmodel space; smooth interpolation per frame.
+-- Cinematic viewmodel choreography: independent timing for anticipation,
+-- sweeping screen-space motion and a soft settling pose.
 local function meleePose(t,side)
 	local frames={
 		{0,CFrame.new()},
-		{0.12,CFrame.new(0.26*side,0.16,0.20)*CFrame.Angles(0.25,-0.65*side,0.45*side)},
-		{0.27,CFrame.new(-0.38*side,0.08,-0.18)*CFrame.Angles(-0.20,1.05*side,-0.65*side)},
-		{0.40,CFrame.new(-0.25*side,-0.10,0.02)*CFrame.Angles(-0.15,0.58*side,-0.35*side)},
-		{0.62,CFrame.new()}
+		{0.07,CFrame.new(0.10*side,0.05,0.10)*CFrame.Angles(0.12,-0.20*side,0.18*side)},
+		{0.15,CFrame.new(0.31*side,0.21,0.24)*CFrame.Angles(0.26,-0.82*side,0.62*side)},
+		{0.20,CFrame.new(0.06*side,0.15,-0.12)*CFrame.Angles(0.02,0.10*side,-0.08*side)},
+		{0.29,CFrame.new(-0.45*side,-0.02,-0.20)*CFrame.Angles(-0.29,1.18*side,-0.72*side)},
+		{0.40,CFrame.new(-0.30*side,-0.16,0.06)*CFrame.Angles(-0.18,0.64*side,-0.35*side)},
+		{0.55,CFrame.new(0.025*side,0.015,0.025)*CFrame.Angles(0.025,-0.06*side,0.04*side)},
+		{0.64,CFrame.new()}
 	}
-	return samplePose(frames,math.clamp(t,0,0.62))
+	return samplePose(frames,math.clamp(t,0,0.64))
 end
 local reloadPoses={
 	{0,CFrame.new()},
@@ -586,6 +606,13 @@ local reloadPose=CFrame.new()
 local magazinePose=CFrame.new()
 local handBlend=0
 local slideCameraBlend=0
+local katanaSway=CFrame.new()
+local katanaEquip=-100
+player:GetAttributeChangedSignal("StrikeWeapon"):Connect(function()
+	katanaEquip=time()
+	katanaRibbon.Enabled=false
+	katanaRibbon:Clear()
+end)
 -- Remove our previous cosmetic camera offset before Roblox updates its camera.
 RunService:BindToRenderStep("StrikeRecoilRestore",Enum.RenderPriority.Camera.Value-1,function()
 	local camera=workspace.CurrentCamera
@@ -641,7 +668,16 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(0.11*firePose,0,0.04*slideBlend)*reloadPose
 		if melee then
 			local elapsed=time()-meleeStart
-			cf=camera.CFrame*CFrame.new(0.55,-0.53+bob,-1.25)*CFrame.Angles(0.42,-0.22,0.28)*meleePose(elapsed,meleeSide)
+			local mouse=UIS:GetMouseDelta()
+			local swayGoal=CFrame.Angles(math.clamp(-mouse.Y*0.0015,-0.055,0.055),math.clamp(-mouse.X*0.0015,-0.055,0.055),0)
+			katanaSway=katanaSway:Lerp(swayGoal,1-math.exp(-dt*13))
+			local idle=math.sin(time()*2.1)*0.009
+			local equip=1-ease((time()-katanaEquip)/0.24)
+			cf=camera.CFrame*CFrame.new(0.55,-0.53+bob+idle-0.35*equip,-1.25+0.12*equip)*CFrame.Angles(0.42-0.28*equip,-0.22,0.28)*katanaSway*meleePose(elapsed,meleeSide)
+			katanaRibbon.Enabled=elapsed>=0.17 and elapsed<=0.31
+		else
+			katanaRibbon.Enabled=false
+			katanaSway=CFrame.new()
 		end
 		for _,v in pieces do
 			local show=melee and meleeParts[v.part] or (not melee and not meleeParts[v.part] and not ((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)))
@@ -660,8 +696,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
-			local balance=math.sin(math.pi*math.clamp((time()-meleeStart)/0.62,0,1))
-			leftHand=cf*CFrame.new(-0.05,-0.05,0.34)*CFrame.Angles(-0.12,0,0.1)
+			leftHand=cf*CFrame.new(-0.025,-0.025,0.36)*CFrame.Angles(-0.12,0,0.1)
 		end
 		placeArm(rightGlove,rightSleeve,rightHand,(camera.CFrame*CFrame.new(0.67,-0.82,-0.35)).Position)
 		placeArm(leftGlove,leftSleeve,leftHand,(camera.CFrame*CFrame.new(-0.45,-0.85,-0.35)).Position)
@@ -673,6 +708,9 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		end
 	else
 		pendingFire=false
+		katanaRibbon.Enabled=false
+		katanaRibbon:Clear()
+		katanaSway=CFrame.new()
 		flash.Transparency=1
 		flashLight.Enabled=false
 		flashEnd=-100
