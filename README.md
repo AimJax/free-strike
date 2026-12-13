@@ -1,5 +1,5 @@
 # PROJECT STRIKE (free-strike)
-V0.9 — FOUNDRY tactical FPS prototype with agents, economy, rounds and objectives.
+V0.9.1 — FOUNDRY tactical FPS prototype with agents, economy, rounds and objectives.
 
 ## Instalasi Roblox Studio
 1. Buat Baseplate baru. Hapus SpawnLocation bawaan.
@@ -62,3 +62,9 @@ Server mengatur WalkSpeed dari RemoteEvent dengan validasi tipe dan pembatasan p
 ## v0.8 — Agents
 - Phantom smoke, Volt dash, Pulse self-heal, Echo flash; Z/X/C/V selection in preparation or practice, Q ability; server cooldowns.
 - Prototype abilities and avatar models; Studio testing pending.
+
+## v0.9.1 — UI cleanup and bug fixes
+- Repositioned HUD, responsive widths, contextual controls, hide combat HUD when dead or shop open.
+- Corrected spawn orientation, round disconnect handling, practice target reset epoch, gamepad objective binding and shop input.
+- Spectator fallback faces boundary rather than showing overhead map. No new gameplay mechanics.
+- Static code review only; Studio runtime and device layout still need testing. Replace both scripts.
