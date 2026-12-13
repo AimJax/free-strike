@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.6 - Training Arena
+-- PROJECT STRIKE v0.7 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -17,17 +17,82 @@ local function part(name, size, position, color)
 	p.Parent = map
 	return p
 end
-local grey = Color3.fromRGB(90,100,115)
-local orange = Color3.fromRGB(200,130,65)
-part("Floor", Vector3.new(150,1,150), Vector3.new(0,2,0), Color3.fromRGB(45,50,60))
-for _, side in {-1,1} do
-	part("Wall", Vector3.new(150,20,2), Vector3.new(0,12.5,side*75), grey)
-	part("Wall", Vector3.new(2,20,150), Vector3.new(side*75,12.5,0), grey)
-	part("MiddleWall", Vector3.new(4,12,45), Vector3.new(side*23,8.5,0), grey)
+-- FOUNDRY: original industrial greybox with open circulation.
+local Lighting = game:GetService("Lighting")
+Lighting.ClockTime = 15.5
+Lighting.Brightness = 2
+Lighting.Ambient = Color3.fromRGB(95,105,120)
+Lighting.OutdoorAmbient = Color3.fromRGB(125,135,145)
+local concrete = Color3.fromRGB(116,125,132)
+local dark = Color3.fromRGB(48,59,68)
+local steel = Color3.fromRGB(65,87,100)
+local amber = Color3.fromRGB(211,153,72)
+local teal = Color3.fromRGB(57,181,168)
+local function block(name,x,z,w,d,h,color,material)
+	local p = part(name,Vector3.new(w,h,d),Vector3.new(x,2.5+h/2,z),color)
+	p.Material = material or Enum.Material.Concrete
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
 end
-for _, pos in {Vector3.new(-45,6.5,-30),Vector3.new(45,6.5,-30),Vector3.new(-45,6.5,30),Vector3.new(45,6.5,30),Vector3.new(0,6.5,0),Vector3.new(-12,6.5,35),Vector3.new(12,6.5,-35)} do
-	part("Cover", Vector3.new(8,8,8), pos, orange)
+local function decor(name,size,pos,color,material)
+	local p = part(name,size,pos,color)
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	return p
 end
+local floor = part("FoundryFloor",Vector3.new(150,1,150),Vector3.new(0,2,0),dark)
+floor.Material = Enum.Material.Concrete
+floor.TopSurface = Enum.SurfaceType.Smooth
+for _,side in {-1,1} do
+	block("OuterWall",0,side*75,150,2,24,concrete)
+	block("OuterWall",side*75,0,2,150,24,concrete)
+	-- Two building wings separate the three main routes, with cross passages.
+	for _,z in {-18,18} do
+		local x = side*25
+		block("WarehouseWing",x,z,17,24,16,steel,Enum.Material.Metal)
+		decor("FacadeStripe",Vector3.new(17.1,0.7,24.1),Vector3.new(x,14,z),amber)
+		decor("RoofTrim",Vector3.new(18,0.5,25),Vector3.new(x,18.7,z),dark,Enum.Material.Metal)
+	end
+	-- Site cover stays outside the plant marker at x +/-43, z -38.
+	block("SiteCrate",side*55,-41,8,10,7,amber,Enum.Material.Metal)
+	block("SiteCrate",side*36,-49,8,6,6,steel,Enum.Material.Metal)
+	block("MainContainer",side*54,19,12,20,9,steel,Enum.Material.Metal)
+	block("MainCover",side*42,35,7,7,5,amber,Enum.Material.Metal)
+	-- Open spawn plazas and short cover near the approaches.
+	block("SpawnCover",side*17,45,8,6,6,concrete)
+	block("BackCover",side*16,-50,6,6,5,concrete)
+	for _,z in {-58,58} do
+		decor("FloorGuide",Vector3.new(18,0.06,0.35),Vector3.new(side*43,2.54,z),teal,Enum.Material.Neon)
+	end
+end
+block("MidCover",0,0,8,7,5,amber,Enum.Material.Metal)
+block("MidCover",-8,27,5,5,5,steel)
+block("MidCover",8,-27,5,5,5,steel)
+local function sign(text,x,z)
+	local p = decor("RouteSign",Vector3.new(1,1,1),Vector3.new(x,9,z),teal)
+	p.Transparency=1
+	local gui=Instance.new("BillboardGui")
+	gui.Size=UDim2.fromOffset(150,34)
+	gui.MaxDistance=65
+	gui.Parent=p
+	local label=Instance.new("TextLabel")
+	label.Size=UDim2.fromScale(1,1)
+	label.BackgroundColor3=dark
+	label.BackgroundTransparency=0.15
+	label.TextColor3=Color3.fromRGB(220,245,245)
+	label.Font=Enum.Font.GothamBold
+	label.TextScaled=true
+	label.Text=text
+	label.Parent=gui
+end
+sign("A MAIN",-44,28)
+sign("B MAIN",44,28)
+sign("MID",0,18)
+sign("ROTATION",0,-45)
+sign("FOUNDRY",0,63)
 local Teams = game:GetService("Teams")
 local function createTeam(name, color)
 	local team = Instance.new("Team")
@@ -172,7 +237,7 @@ Players.PlayerRemoving:Connect(function(player) states[player] = nil end)
 local targets = Instance.new("Folder")
 targets.Name = "PracticeTargets"
 targets.Parent = map
-for _, pos in {Vector3.new(-12,5,12),Vector3.new(12,5,12),Vector3.new(0,5,-18),Vector3.new(-42,5,8),Vector3.new(42,5,8)} do
+for _, pos in {Vector3.new(-11,5,12),Vector3.new(11,5,12),Vector3.new(0,5,-18),Vector3.new(-44,5,2),Vector3.new(44,5,2)} do
 	local target = part("PracticeTarget", Vector3.new(3,5,1), pos, Color3.fromRGB(230,80,90))
 	target.Parent = targets
 	target:SetAttribute("HP",100)
@@ -281,7 +346,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 				end
 			end
 		end
-		if hit and hit.Instance.Parent == targets then
+		if phase == "Practice" and hit and hit.Instance.Parent == targets then
 			local target = hit.Instance
 			local hp = target:GetAttribute("HP")
 			if hp and hp > 0 then
@@ -295,9 +360,9 @@ gun.OnServerEvent:Connect(function(player, action, value)
 					task.delay(2,function()
 						if target.Parent then
 							target:SetAttribute("HP",100)
-							target.Transparency = 0
-							target.CanCollide = true
-							target.CanQuery = true
+							target.Transparency = phase == "Practice" and 0 or 1
+							target.CanCollide = phase == "Practice"
+							target.CanQuery = phase == "Practice"
 						end
 					end)
 				end
@@ -434,6 +499,17 @@ local function tickObjective()
 	end
 end
 local function publish(name, seconds, message)
+	if phase ~= name then
+		-- Keep training targets visible and interactive only in solo practice.
+		for _,target in targets:GetChildren() do
+			target.Transparency = name == "Practice" and 0 or 1
+			target.CanCollide = name == "Practice"
+			target.CanQuery = name == "Practice"
+			local board = target:FindFirstChildOfClass("BillboardGui")
+			if board then board.Enabled = name == "Practice" end
+			if name == "Practice" then target:SetAttribute("HP",100) end
+		end
+	end
 	phase = name
 	ReplicatedStorage:SetAttribute("StrikePhase",name)
 	ReplicatedStorage:SetAttribute("StrikeTime",seconds)
