@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.7 - FPS Controller
+-- PROJECT STRIKE v0.9.8 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -325,23 +325,23 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	shotAnim=math.max(0,1-(time()-lastVisualShot)/0.14)
 	local firePose=shotAnim*shotAnim
 	local sliding=visible and player:GetAttribute("StrikeSliding")==true
-	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*14))
+	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*(sliding and 10 or 6)))
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
 	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
 	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
 	local ads=visible and not sliding and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
 	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
-	if camera then camera.FieldOfView=normalFov-18*aimBlend+5*slideBlend end
+	if camera then camera.FieldOfView=normalFov-18*aimBlend+3*slideBlend end
 	UIS.MouseDeltaSensitivity=math.clamp(baseSensitivity*(hipSensitivity+(adsSensitivity-hipSensitivity)*aimBlend),0,10)
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
-		camera.CFrame=lastBase*CFrame.new(0,-0.85*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-5)*slideBlend)
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-2.5)*slideBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
-		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.65+0.11*firePose,0,0.08*slideBlend)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.65+0.11*firePose,0,0.04*slideBlend)
 		for _,v in pieces do
 			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
 			v.part.CFrame=cf*v.offset
