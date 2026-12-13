@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.31 - FPS Controller
+-- PROJECT STRIKE v0.9.32 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -327,7 +327,11 @@ local function placeBentArm(glove,forearm,upper,hand,shoulder,bend)
 	local perpendicular=bend-axis*bend:Dot(axis)
 	if perpendicular.Magnitude<0.01 then perpendicular=axis:Cross(Vector3.yAxis) end
 	if perpendicular.Magnitude<0.01 then perpendicular=axis:Cross(Vector3.xAxis) end
-	local elbow=(shoulder+wrist)/2+perpendicular.Unit*math.clamp(0.28-distance*0.08,0.10,0.25)
+	-- Two-link cosmetic arm solver. Bend decreases as the arm extends,
+	-- instead of retaining an almost constant elbow angle.
+	local halfLength=math.max(0.57,distance*0.505)
+	local bendHeight=math.sqrt(math.max(0.0025,halfLength*halfLength-distance*distance*0.25))
+	local elbow=(shoulder+wrist)/2+perpendicular.Unit*bendHeight
 	glove.CFrame=hand
 	glove.Transparency=0
 	placeSegment(upper,shoulder,elbow,0.25)
@@ -412,8 +416,8 @@ local function meleePose(t,variant)
 			end
 			local p,rot=spline(2),spline(3)
 			-- Amplify cosmetic screen-space motion only; keep the same gameplay range.
-			p=Vector3.new(p.X*1.45,p.Y*1.35,p.Z*1.65)
-			return CFrame.new(p)*CFrame.Angles(math.clamp(rot.X,-0.65,0.65),math.clamp(rot.Y,-0.42,0.42),rot.Z)
+			p=Vector3.new(p.X*1.75,p.Y*1.55,p.Z*1.65)
+			return CFrame.new(p)*CFrame.Angles(math.clamp(rot.X*1.25,-0.82,0.82),math.clamp(rot.Y*1.25,-0.6,0.6),rot.Z*1.25)
 		end
 	end
 	return CFrame.new()
@@ -678,7 +682,7 @@ gun.OnClientEvent:Connect(function(kind,position,weapon)
 	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
 		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
 			meleeImpact=time()
-			meleeHold=0.025
+			meleeHold=0.012
 		end
 		local p=Instance.new("Part")
 		p.Name="StrikeKnifeImpact"
@@ -779,14 +783,14 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			local equip=1-ease((time()-knifeEquip)/0.24)
 			local stride=h.MoveDirection.Magnitude*math.sin(time()*(sprintEnabled and 13 or 8))
 			local runBlend=sprintEnabled and h.MoveDirection.Magnitude or 0
-			local attackWeight=1-ease((elapsed-0.50)/0.11)
+			local attackWeight=ease(elapsed/0.09)*(1-ease((elapsed-0.40)/0.21))
 			if elapsed<0 or elapsed>0.61 then attackWeight=0 end
 			local run=runBlend*(1-attackWeight)
 			knifeRunBlend+=(run-knifeRunBlend)*(1-math.exp(-dt*12))
 			knifeMotion=meleePose(elapsed,meleeVariant)
 			local p=knifeMotion.Position
 			knifeShoulder=knifeShoulder:Lerp(Vector3.new(p.X*0.48,p.Y*0.62,p.Z*0.38),1-math.exp(-dt*22))
-			cf=camera.CFrame*CFrame.new(0.52,-0.56+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.10+0.12*equip)*CFrame.Angles(0.38,-0.16,0.22)*knifeMotion
+			cf=camera.CFrame*CFrame.new(0.52,-0.56+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.10+0.12*equip)*CFrame.Angles(0.38,-0.16,0.22)*knifeSway:Lerp(CFrame.new(),attackWeight)*knifeMotion
 			knifeRibbon.Enabled=false
 		else
 			knifeRibbon.Enabled=false
@@ -812,12 +816,13 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		local reach=target==1 and ease((progress-0.08)/0.14)*(1-ease((progress-0.77)/0.20)) or 0
 		local leftHand=grip:Lerp(magHand,reach)
 		if melee then
-			leftHand=camera.CFrame*CFrame.new(-0.40,-0.64,-0.72)*CFrame.new(knifeShoulder*0.45)*CFrame.Angles(-0.18,0,0.10)
+			local p=knifeMotion.Position
+			leftHand=camera.CFrame*CFrame.new(-0.40-p.X*0.28,-0.64-p.Y*0.22,-0.72-p.Z*0.20)*CFrame.Angles(-0.18+p.Y*0.28,0,p.X*0.28+0.10)
 		end
 		if melee then
 			local rightShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(0.68,-0.78,-0.18)+knifeShoulder)
 			local leftShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(-0.43,-0.78,-0.18)+knifeShoulder*0.8)
-			local bendY=-1+math.clamp(knifeMotion.Position.Y,-0.4,0.4)
+			local bendY=-1+math.clamp(knifeMotion.Position.Y*1.3,-0.55,0.55)
 			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,rightShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(0.8,bendY,0.2)))
 			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,leftShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.8,bendY,0.2)))
 		else
