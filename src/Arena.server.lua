@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.10 - Foundry
+-- PROJECT STRIKE v0.9.11 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -166,9 +166,10 @@ local function stopSlide(p)
 	local s=sliding[p]
 	if not s then return end
 	sliding[p]=nil
-	if s.motor then s.motor:Destroy() end
-	if s.attachment then s.attachment:Destroy() end
-	if p.Parent==Players then p:SetAttribute("StrikeSliding",false) end
+	if p.Parent==Players then
+		p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 23 or 16)
+		p:SetAttribute("StrikeSliding",false)
+	end
 	if s.root.Parent and s.h.Health>0 then
 		s.h.WalkSpeed=(phase=="Live" or phase=="Practice") and (sprinting[p] and 23 or 16) or 0
 		s.h.AutoRotate=s.autoRotate
@@ -259,63 +260,44 @@ slide.OnServerEvent:Connect(function(p,requested)
 		slide:FireClient(p,"Rejected","Slide hanya di tanah")
 		return
 	end
-	local v=root.AssemblyLinearVelocity
-	local dir=Vector3.new(v.X,0,v.Z)
-	if dir.Magnitude<3 then
-		if typeof(requested)~="Vector3" or not (requested.Magnitude>0.8 and requested.Magnitude<1.2) then return end
-		dir=Vector3.new(requested.X,0,requested.Z)
-		if dir.Magnitude<0.5 then return end
-	end
+	-- Use the ordinary Humanoid movement controller, not a competing physics motor.
+	if typeof(requested)~="Vector3" or not (requested.Magnitude>0.8 and requested.Magnitude<1.2) then return end
+	local dir=Vector3.new(requested.X,0,requested.Z)
+	if dir.Magnitude<0.5 then return end
 	dir=dir.Unit
-	local s={root=root,h=h,autoRotate=h.AutoRotate}
-	sliding[p]=s
-	slideReady[p]=now+3
-	p:SetAttribute("StrikeSlideReady",now+3)
-	p:SetAttribute("StrikeSliding",true)
-	-- Keep the normal character network owner. A planar constraint blends
-	-- movement without repeated velocity overrides or ownership handoffs.
-	local attachment=Instance.new("Attachment")
-	attachment.Name="StrikeSlideAttachment"
-	attachment.Parent=root
-	local motor=Instance.new("LinearVelocity")
-	motor.Name="StrikeSlideMotor"
-	motor.Attachment0=attachment
-	motor.RelativeTo=Enum.ActuatorRelativeTo.World
-	motor.VelocityConstraintMode=Enum.VelocityConstraintMode.Plane
-	motor.PrimaryTangentAxis=Vector3.new(1,0,0)
-	motor.SecondaryTangentAxis=Vector3.new(0,0,1)
-	motor.ForceLimitsEnabled=true
-	motor.ForceLimitMode=Enum.ForceLimitMode.Magnitude
-	motor.MaxForce=root.AssemblyMass*240
-	local initial=math.clamp(Vector3.new(v.X,0,v.Z).Magnitude,18,26)
-	motor.PlaneVelocity=Vector2.new(dir.X*initial,dir.Z*initial)
-	motor.Parent=root
-	s.attachment=attachment
-	s.motor=motor
-	h.WalkSpeed=0
 	local params=RaycastParams.new()
 	params.FilterType=Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances={char}
 	params.RespectCanCollide=true
-	local started=time()
-	while sliding[p]==s and time()-started<1.15 do
+	local function blocked()
+		return Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*1.6,params)~=nil
+	end
+	if blocked() then return end
+	local duration=1.15
+	local s={root=root,h=h,autoRotate=h.AutoRotate}
+	sliding[p]=s
+	slideReady[p]=now+3
+	p:SetAttribute("StrikeSlideReady",now+3)
+	p:SetAttribute("StrikeSlideDirection",dir)
+	p:SetAttribute("StrikeSlideStart",now)
+	p:SetAttribute("StrikeSlideDuration",duration)
+	p:SetAttribute("StrikeSlideExitSpeed",sprinting[p] and 23 or 16)
+	h.WalkSpeed=36
+	p:SetAttribute("StrikeSliding",true)
+	-- Client supplies the direction each render frame; server owns approval,
+	-- duration, maximum speed, cooldown and collision cancellation.
+	while sliding[p]==s and Workspace:GetServerTimeNow()-now<duration do
 		if not roster[p] or (phase~="Live" and phase~="Practice") or p.Character~=char or h.Health<=0 or root.Anchored then break end
-		if time()-started>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
-		local elapsed=time()-started
+		if Workspace:GetServerTimeNow()-now>0.15 and h.FloorMaterial==Enum.Material.Air and not Workspace:Raycast(root.Position,Vector3.new(0,-groundDistance,0),ground) then break end
+		if blocked() then break end
+		local t=math.clamp((Workspace:GetServerTimeNow()-now)/duration,0,1)
+		local u=math.clamp((t-0.2)/0.8,0,1)
 		local finish=sprinting[p] and 23 or 16
-		local t=math.clamp(elapsed/1.15,0,1)
-		local rise=math.clamp(t/0.12,0,1)
-		local fall=math.clamp((t-0.32)/0.68,0,1)
-		local function smooth(x) return x*x*(3-2*x) end
-		local peak=36
-		local speed=t<0.12 and (initial+(peak-initial)*smooth(rise)) or (peak+(finish-peak)*smooth(fall))
-		if Workspace:Blockcast(root.CFrame+Vector3.new(0,0.45,0),Vector3.new(2.2,1.8,2.2),dir*2,params) then break end
-		motor.PlaneVelocity=Vector2.new(dir.X*speed,dir.Z*speed)
-		task.wait()
+		h.WalkSpeed=36+(finish-36)*u*u*(3-2*u)
+		p:SetAttribute("StrikeSlideExitSpeed",finish)
+		task.wait(0.08)
 	end
-	if sliding[p]==s then
-		stopSlide(p)
-	end
+	if sliding[p]==s then stopSlide(p) end
 end)
 print("[PROJECT STRIKE] Arena Ready!")
 
@@ -740,7 +722,8 @@ local function aliveCounts()
 end
 local function freeze(enabled)
 	for p in pairs(roster) do
-		if enabled then sprinting[p]=nil stopSlide(p) end
+		if enabled then sprinting[p]=nil end
+		stopSlide(p)
 		local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		if h and h.Health > 0 then
 			h.WalkSpeed = enabled and 0 or 16
