@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.5 - FPS Controller
+-- PROJECT STRIKE v0.9.6 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -119,6 +119,9 @@ local lastCamera, lastBase, lastRendered
 local normalFov = 70
 local shopOpen = false
 local settingsOpen = false
+local slideRemote=game:GetService("ReplicatedStorage"):WaitForChild("StrikeSlide")
+local slideBlend=0
+local shotAnim=0
 local baseSensitivity = UIS.MouseDeltaSensitivity
 local hipSensitivity, adsSensitivity = 1, 0.65
 local predictShot
@@ -153,6 +156,14 @@ CAS:BindAction("StrikeAim",function(_,state)
 	elseif state==Enum.UserInputState.End or state==Enum.UserInputState.Cancel then aiming=false end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.UserInputType.MouseButton2,Enum.KeyCode.ButtonR3)
+CAS:BindAction("StrikeSlide",function(_,state)
+	if state==Enum.UserInputState.Begin and not shopOpen and not settingsOpen then
+		slideRemote:FireServer()
+	end
+	return Enum.ContextActionResult.Sink
+end,true,Enum.KeyCode.LeftControl,Enum.KeyCode.ButtonR1)
+CAS:SetTitle("StrikeSlide","Slide")
+CAS:SetPosition("StrikeSlide",UDim2.new(0.83,0,0.58,0))
 CAS:SetTitle("StrikeAim","Aim")
 CAS:SetPosition("StrikeAim",UDim2.new(0.68,0,0.55,0))
 CAS:SetTitle("StrikeFire","Fire")
@@ -226,6 +237,19 @@ local function muzzleAttachment(p)
 end
 local pistolMuzzle=muzzleAttachment(pistolBody)
 local rifleMuzzle=muzzleAttachment(rifleBody)
+local flash=Instance.new("Part")
+flash.Name="ShotGlow"
+flash.Shape=Enum.PartType.Ball
+flash.Material=Enum.Material.Neon
+flash.Color=Color3.fromRGB(255,204,105)
+flash.Size=Vector3.new(0.2,0.2,0.25)
+flash.Anchored=true
+flash.CanCollide=false
+flash.CanTouch=false
+flash.CanQuery=false
+flash.CastShadow=false
+flash.Transparency=1
+flash.Parent=view
 local Debris=game:GetService("Debris")
 local function drawTracer(origin,endpoint)
 	local length=(endpoint-origin).Magnitude
@@ -265,6 +289,7 @@ predictShot=function(ray,rifle)
 	recoilTarget=math.min(recoilTarget+math.rad(1.5)*strength,math.rad(8))
 	kick=math.min(kick+0.075,0.16)
 	lastVisualShot=time()
+	shotAnim=1
 end
 gun.OnClientEvent:Connect(function(kind,a,b)
 	-- Own shot already rendered locally. Never draw a duplicate on confirmation.
@@ -289,32 +314,40 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	end
 	recoil+=(recoilTarget-recoil)*(1-math.exp(-dt*24))
 	kick*=math.exp(-dt*13)
+	shotAnim=math.max(0,shotAnim-dt*12)
+	local sliding=visible and player:GetAttribute("StrikeSliding")==true
+	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*14))
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
 	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
 	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
-	local ads=visible and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
+	local ads=visible and not sliding and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
 	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
-	if camera then camera.FieldOfView=normalFov-18*aimBlend end
+	if camera then camera.FieldOfView=normalFov-18*aimBlend+5*slideBlend end
 	UIS.MouseDeltaSensitivity=math.clamp(baseSensitivity*(hipSensitivity+(adsSensitivity-hipSensitivity)*aimBlend),0,10)
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
-		camera.CFrame=lastBase*CFrame.Angles(recoil,0,0)
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-5)*slideBlend)
 		lastRendered=camera.CFrame
 		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
-		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob,kick)*CFrame.Angles(-reloadBlend*0.65,0,0)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.035*shotAnim)*CFrame.Angles(-reloadBlend*0.65+0.04*shotAnim,0,0.08*slideBlend)
 		for _,v in pieces do
 			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
 			v.part.CFrame=cf*v.offset
 		end
+		local muzzle=rifle and rifleMuzzle or pistolMuzzle
+		flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
+		flash.Transparency=shotAnim>0.65 and 0.15 or 1
 		if pendingFire or (held and rifle) then
 			pendingFire=false
 			fire()
 		end
 	else
 		pendingFire=false
+		flash.Transparency=1
+		shotAnim=0
 		recoil=0
 		recoilTarget=0
 		kick=0
@@ -809,7 +842,7 @@ do
 			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/C/V: pilih agent" or "Menyiapkan ronde..."
 			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  RMB: aim  •  1/2: senjata"
 			else hint.Text="Menunggu ronde berikutnya" end
-			hint.Text=hint.Text.."  •  M: settings"
+			hint.Text=hint.Text.."  •  Ctrl: slide  •  M: settings"
 			hint.Visible=not shopOpen and not settingsOpen and not UIS.TouchEnabled
 			task.wait(0.12)
 		end
@@ -898,4 +931,34 @@ do
 	CAS:SetPosition("StrikeSettings",UDim2.new(0.05,0,0.05,0))
 	player.CharacterAdded:Connect(function() setSettings(false) end)
 	refresh()
+end
+
+-- Slide cooldown indicator; does not consume the ability cooldown.
+do
+	local label=Instance.new("TextLabel")
+	label.AnchorPoint=Vector2.new(0,1)
+	label.Position=UDim2.new(0.035,0,0.94,-49)
+	label.Size=UDim2.new(0.27,0,0,28)
+	label.BackgroundColor3=Color3.fromRGB(20,25,35)
+	label.BackgroundTransparency=0.12
+	label.TextColor3=Color3.fromRGB(145,235,215)
+	label.Font=Enum.Font.GothamBold
+	label.TextScaled=true
+	label.Parent=gui
+	local lim=Instance.new("UITextSizeConstraint")
+	lim.MaxTextSize=15
+	lim.Parent=label
+	local corner=Instance.new("UICorner")
+	corner.CornerRadius=UDim.new(0,8)
+	corner.Parent=label
+	task.spawn(function()
+		while gui.Parent do
+			local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			local phase=RS:GetAttribute("StrikePhase")
+			label.Visible=h~=nil and h.Health>0 and player:GetAttribute("StrikeInRound")==true and not shopOpen and not settingsOpen and (phase=="Live" or phase=="Practice")
+			local remaining=math.max(0,(player:GetAttribute("StrikeSlideReady") or 0)-workspace:GetServerTimeNow())
+			label.Text=player:GetAttribute("StrikeSliding") and "SLIDING" or (remaining>0 and string.format("SLIDE | %.1fs",remaining) or "SLIDE | CTRL")
+			task.wait(0.1)
+		end
+	end)
 end
