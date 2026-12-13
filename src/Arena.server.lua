@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.13 - Foundry
+-- PROJECT STRIKE v0.9.18 - Foundry
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 Players.CharacterAutoLoads = false
@@ -309,6 +309,7 @@ local gun = Instance.new("RemoteEvent")
 gun.Name = "StrikeGun"
 gun.Parent = ReplicatedStorage
 local guns = {
+	Melee = {Magazine=1, Damage=40, Interval=0.65, Reload=0, Range=6},
 	Pistol = {Magazine = 12, Damage = 25, Interval = 0.32, Reload = 1.4},
 	Rifle = {Magazine = 30, Damage = 20, Interval = 0.12, Reload = 2, Price = 2000}
 }
@@ -325,7 +326,7 @@ end
 local function reset(player, character)
 	resetAbility(player)
 	local practice = phase == "Practice"
-	local s = {character = character, weapon = practice and "Rifle" or "Pistol", owned = {Pistol=true,Rifle=practice}, ammo = {Pistol = 12, Rifle = 30}, reloading = false, lastShot = -100, lastSwitch = -100}
+	local s = {character = character, weapon = practice and "Rifle" or "Pistol", owned = {Pistol=true,Rifle=practice,Melee=true}, ammo = {Pistol = 12, Rifle = 30,Melee=1}, reloading = false, lastShot = -100, lastSwitch = -100}
 	states[player] = s
 	sync(player, s)
 end
@@ -360,8 +361,61 @@ for _, pos in {Vector3.new(-11,5,12),Vector3.new(11,5,12),Vector3.new(0,5,-18),V
 	end)
 end
 local Debris = game:GetService("Debris")
+-- Stylized moving training robots. Only present in Practice, never counted in PvP.
+local bots=Instance.new("Folder")
+bots.Name="PracticeBots"
+bots.Parent=map
+local botSlots={Vector3.new(-10,5,34),Vector3.new(10,5,34),Vector3.new(0,5,-30)}
+local botReady={}
+local function spawnBot(i)
+	local bot=Instance.new("Model")
+	bot.Name="Training Bot "..i
+	local function limb(name,size,offset,color)
+		local p=Instance.new("Part")
+		p.Name=name p.Size=size p.Color=color
+		p.Anchored=true p.CanCollide=false p.CanTouch=false
+		p.Position=botSlots[i]+offset
+		p.Parent=bot
+		return p
+	end
+	local body=limb("Torso",Vector3.new(2,2,1),Vector3.zero,Color3.fromRGB(126,58,61))
+	bot.PrimaryPart=body
+	limb("Head",Vector3.new(1.3,1.3,1.3),Vector3.new(0,1.65,0),Color3.fromRGB(220,140,90))
+	for _,sign in {-1,1} do
+		limb("Arm",Vector3.new(0.65,1.9,0.75),Vector3.new(sign*1.4,0,0),body.Color)
+		limb("Leg",Vector3.new(0.8,1.45,0.85),Vector3.new(sign*0.53,-1.65,0),Color3.fromRGB(49,57,68))
+	end
+	bot:SetAttribute("HP",100)
+	bot:SetAttribute("Slot",i)
+	local board=Instance.new("BillboardGui")
+	board.Size=UDim2.fromOffset(120,30) board.StudsOffset=Vector3.new(0,2.6,0)
+	board.Parent=body
+	local label=Instance.new("TextLabel")
+	label.Size=UDim2.fromScale(1,1) label.BackgroundTransparency=1 label.TextScaled=true
+	label.TextColor3=Color3.new(1,1,1) label.Text="BOT | 100 HP" label.Parent=board
+	bot:GetAttributeChangedSignal("HP"):Connect(function() label.Text="BOT | "..bot:GetAttribute("HP").." HP" end)
+	bot.Parent=bots
+end
+task.spawn(function()
+	while map.Parent do
+		if phase=="Practice" then
+			for i,pos in botSlots do
+				local bot=bots:FindFirstChild("Training Bot "..i)
+				if not bot and time()>=(botReady[i] or 0) then spawnBot(i) end
+				if bot and bot.PrimaryPart then
+					local nextPos=pos+Vector3.new(math.sin(time()*1.4+i)*4,0,0)
+					bot:PivotTo(CFrame.new(nextPos)*CFrame.Angles(0,math.sin(time()+i)*0.35,0))
+				end
+			end
+		else
+			bots:ClearAllChildren()
+			table.clear(botReady)
+		end
+		task.wait(0.05)
+	end
+end)
 local function beginReload(player,s,character,h)
-	if s.reloading or s.ammo[s.weapon]>=guns[s.weapon].Magazine then return end
+	if s.weapon=="Melee" or s.reloading or s.ammo[s.weapon]>=guns[s.weapon].Magazine then return end
 	s.reloading=true
 	s.reloadStart=Workspace:GetServerTimeNow()
 	local weapon=s.weapon
@@ -425,14 +479,17 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		if cameraOffset.Magnitude > 0.05 and Workspace:Raycast(head.Position,cameraOffset,params) then return end
 		if s.reloading or s.ammo[s.weapon] <= 0 or now-s.lastShot < config.Interval or now-s.lastSwitch < 0.25 then return end
 		s.lastShot = now
-		s.ammo[s.weapon] -= 1
-		sync(player,s)
-		if s.ammo[s.weapon]==0 then beginReload(player,s,character,h) end
+		if s.weapon~="Melee" then
+			s.ammo[s.weapon] -= 1
+			sync(player,s)
+			if s.ammo[s.weapon]==0 then beginReload(player,s,character,h) end
+		end
 		-- Camera ray defines the crosshair target; a second server ray
 		-- prevents the camera offset from bypassing solid cover.
 		local origin = head.Position
-		local cameraHit = Workspace:Raycast(cameraOrigin,direction.Unit*250,params)
-		local aimPoint = cameraHit and cameraHit.Position or cameraOrigin+direction.Unit*250
+		local range=config.Range or 250
+		local cameraHit = Workspace:Raycast(cameraOrigin,direction.Unit*range,params)
+		local aimPoint = cameraHit and cameraHit.Position or cameraOrigin+direction.Unit*range
 		local toAim = aimPoint-origin
 		local hit = cameraHit
 		if toAim.Magnitude>0.01 then
@@ -443,7 +500,7 @@ gun.OnServerEvent:Connect(function(player, action, value)
 		-- The shooter draws from their local viewmodel muzzle, not the head.
 		gun:FireClient(player,"Shot",endpoint,s.weapon)
 		for _,observer in Players:GetPlayers() do
-			if observer~=player then
+			if observer~=player and s.weapon~="Melee" then
 				gun:FireClient(observer,"Tracer",origin,endpoint)
 			end
 		end
@@ -464,6 +521,16 @@ gun.OnServerEvent:Connect(function(player, action, value)
 						gun:FireAllClients("Kill",player.Name,victim.Name,s.weapon)
 					end
 				end
+			end
+		end
+		if phase=="Practice" and hit and hit.Instance.Parent.Parent==bots then
+			local bot=hit.Instance.Parent
+			local hp=math.max(0,(bot:GetAttribute("HP") or 0)-config.Damage)
+			bot:SetAttribute("HP",hp)
+			gun:FireClient(player,"Hit")
+			if hp==0 then
+				botReady[bot:GetAttribute("Slot")]=time()+2
+				bot:Destroy()
 			end
 		end
 		if phase == "Practice" and hit and hit.Instance.Parent == targets then
