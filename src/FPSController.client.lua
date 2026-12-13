@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.8 - FPS Controller
+-- PROJECT STRIKE v0.9.9 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -217,7 +217,9 @@ piece("Grip",Vector3.new(0.19,0.38,0.22),CFrame.new(0,-0.24,0.17),graphite)
 piece("Accent",Vector3.new(0.28,0.045,0.39),CFrame.new(0,0.16,0),trim)
 local rifleBody=piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0.55),graphite,true)
 piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true)
-piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
+local rifleMagazine=piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
+local pistolMagazine=piece("PistolMagazine",Vector3.new(0.16,0.12,0.19),CFrame.new(0,-0.44,0.17),trim)
+local function ease(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 piece("OpticBase",Vector3.new(0.19,0.07,0.28),CFrame.new(0,0.19,0.04),graphite,true)
 piece("OpticLeft",Vector3.new(0.045,0.18,0.16),CFrame.new(-0.09,0.31,0.04),graphite,true)
 piece("OpticRight",Vector3.new(0.045,0.18,0.16),CFrame.new(0.09,0.31,0.04),graphite,true)
@@ -304,6 +306,8 @@ gun.OnClientEvent:Connect(function(kind,a,b)
 	if kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then drawTracer(a,b) end
 end)
 local reloadBlend=0
+local magazineBlend=0
+local slideCameraBlend=0
 -- Remove our previous cosmetic camera offset before Roblox updates its camera.
 RunService:BindToRenderStep("StrikeRecoilRestore",Enum.RenderPriority.Camera.Value-1,function()
 	local camera=workspace.CurrentCamera
@@ -325,26 +329,40 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 	shotAnim=math.max(0,1-(time()-lastVisualShot)/0.14)
 	local firePose=shotAnim*shotAnim
 	local sliding=visible and player:GetAttribute("StrikeSliding")==true
-	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*(sliding and 10 or 6)))
+	slideBlend+=((sliding and 1 or 0)-slideBlend)*(1-math.exp(-dt*(sliding and 8 or 5)))
+	slideCameraBlend+=(slideBlend-slideCameraBlend)*(1-math.exp(-dt*12))
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
-	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
+	local progress=0
+	if target==1 then
+		local duration=player:GetAttribute("StrikeReloadDuration") or 0
+		local started=player:GetAttribute("StrikeReloadStart") or 0
+		if duration>0 and started>0 then progress=math.clamp((workspace:GetServerTimeNow()-started)/duration,0,1) end
+	end
+	local pose=target==1 and ease(progress/0.18)*(1-ease((progress-0.74)/0.26)) or 0
+	local mag=target==1 and ease((progress-0.18)/0.2)*(1-ease((progress-0.52)/0.2)) or 0
+	reloadBlend+=(pose-reloadBlend)*(1-math.exp(-dt*18))
+	magazineBlend+=(mag-magazineBlend)*(1-math.exp(-dt*22))
 	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
 	local ads=visible and not sliding and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
 	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
-	if camera then camera.FieldOfView=normalFov-18*aimBlend+3*slideBlend end
+	if camera then camera.FieldOfView=normalFov-18*aimBlend+2*slideCameraBlend end
 	UIS.MouseDeltaSensitivity=math.clamp(baseSensitivity*(hipSensitivity+(adsSensitivity-hipSensitivity)*aimBlend),0,10)
 	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
 		lastCamera,lastBase=camera,camera.CFrame
-		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideBlend,0)*CFrame.Angles(recoil,0,math.rad(-2.5)*slideBlend)
+		camera.CFrame=lastBase*CFrame.new(0,-0.65*slideCameraBlend,0)*CFrame.Angles(recoil,0,math.rad(-1.5)*slideCameraBlend)
 		lastRendered=camera.CFrame
-		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)
+		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)*(1-slideBlend)*(1-reloadBlend)
 		local hip=CFrame.new(0.65,-0.55,-1.25)
 		local sight=CFrame.new(0,-0.31,-1.05)
-		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.65+0.11*firePose,0,0.04*slideBlend)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(-0.12*reloadBlend,-reloadBlend*0.32+bob-0.08*slideBlend,kick+0.12*firePose)*CFrame.Angles(-reloadBlend*0.45+0.11*firePose,0,0.04*slideBlend+0.25*reloadBlend)
 		for _,v in pieces do
-			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
-			v.part.CFrame=cf*v.offset
+			v.part.Transparency=((v.rifleOnly and not rifle) or (v.part==pistolMagazine and rifle)) and 1 or 0
+			local offset=v.offset
+			if v.part==rifleMagazine or v.part==pistolMagazine then
+				offset=offset*CFrame.new(0,-0.48*magazineBlend,0.05*magazineBlend)*CFrame.Angles(0,0,0.18*magazineBlend)
+			end
+			v.part.CFrame=cf*offset
 		end
 		local muzzle=rifle and rifleMuzzle or pistolMuzzle
 		flash.CFrame=muzzle.WorldCFrame*CFrame.new(0,0,-0.12)
@@ -358,6 +376,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 		pendingFire=false
 		flash.Transparency=1
 		shotAnim=0
+		reloadBlend=0
+		magazineBlend=0
 		recoil=0
 		recoilTarget=0
 		kick=0
