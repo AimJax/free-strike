@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.30 - FPS Controller
+-- PROJECT STRIKE v0.9.31 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -411,6 +411,8 @@ local function meleePose(t,variant)
 				return p*(2*u3-3*u2+1)+m0*d*(u3-2*u2+u)+q*(-2*u3+3*u2)+m1*d*(u3-u2)
 			end
 			local p,rot=spline(2),spline(3)
+			-- Amplify cosmetic screen-space motion only; keep the same gameplay range.
+			p=Vector3.new(p.X*1.45,p.Y*1.35,p.Z*1.65)
 			return CFrame.new(p)*CFrame.Angles(math.clamp(rot.X,-0.65,0.65),math.clamp(rot.Y,-0.42,0.42),rot.Z)
 		end
 	end
@@ -783,8 +785,8 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			knifeRunBlend+=(run-knifeRunBlend)*(1-math.exp(-dt*12))
 			knifeMotion=meleePose(elapsed,meleeVariant)
 			local p=knifeMotion.Position
-			knifeShoulder=knifeShoulder:Lerp(Vector3.new(p.X*0.35,p.Y*0.55,p.Z*0.26),1-math.exp(-dt*22))
-			cf=camera.CFrame*CFrame.new(0.52,-0.56+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.02+0.12*equip)*CFrame.Angles(0.38,-0.16,0.22)*knifeMotion
+			knifeShoulder=knifeShoulder:Lerp(Vector3.new(p.X*0.48,p.Y*0.62,p.Z*0.38),1-math.exp(-dt*22))
+			cf=camera.CFrame*CFrame.new(0.52,-0.56+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.10+0.12*equip)*CFrame.Angles(0.38,-0.16,0.22)*knifeMotion
 			knifeRibbon.Enabled=false
 		else
 			knifeRibbon.Enabled=false
