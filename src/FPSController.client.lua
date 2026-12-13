@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.34 - FPS Controller
+-- PROJECT STRIKE v0.9.35 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -329,9 +329,14 @@ local function placeBentArm(glove,forearm,upper,hand,shoulder,bend)
 	if perpendicular.Magnitude<0.01 then perpendicular=axis:Cross(Vector3.xAxis) end
 	-- Two-link cosmetic arm solver. Bend decreases as the arm extends,
 	-- instead of retaining an almost constant elbow angle.
-	local halfLength=math.max(0.57,distance*0.505)
-	local bendHeight=math.sqrt(math.max(0.0025,halfLength*halfLength-distance*distance*0.25))
-	local elbow=(shoulder+wrist)/2+perpendicular.Unit*bendHeight
+	local upperLength,lowerLength=0.88,0.82
+	-- The shoulder is a cosmetic off-screen anchor. Translate it if
+	-- required rather than stretching the visible sleeves.
+	local reach=math.clamp(distance,0.18,upperLength+lowerLength-0.025)
+	shoulder=wrist-axis*reach
+	local along=(upperLength*upperLength-lowerLength*lowerLength+reach*reach)/(2*reach)
+	local bendHeight=math.sqrt(math.max(0.0001,upperLength*upperLength-along*along))
+	local elbow=shoulder+axis*along+perpendicular.Unit*bendHeight
 	glove.CFrame=hand
 	glove.Transparency=0
 	placeSegment(upper,shoulder,elbow,0.25)
@@ -424,7 +429,7 @@ local function meleePose(t,variant)
 			end
 			local p,rot=spline(2),spline(3)
 			-- Amplify cosmetic screen-space motion only; keep the same gameplay range.
-			p=Vector3.new(p.X*1.75,p.Y*1.55,p.Z*1.65)
+			p=Vector3.new(p.X*2.35,p.Y*2.0,p.Z*1.8)
 			return CFrame.new(p)*CFrame.Angles(math.clamp(rot.X*1.25,-0.82,0.82),math.clamp(rot.Y*1.25,-0.6,0.6),rot.Z*1.25)
 		end
 	end
@@ -690,7 +695,7 @@ gun.OnClientEvent:Connect(function(kind,position,weapon)
 	if kind=="MeleeImpact" and typeof(position)=="Vector3" and weapon=="Melee" then
 		if player:GetAttribute("StrikeWeapon")=="Melee" and time()-meleeStart<0.65 then
 			meleeImpact=time()
-			meleeHold=0.012
+			meleeHold=0
 		end
 		local p=Instance.new("Part")
 		p.Name="StrikeKnifeImpact"
@@ -798,7 +803,7 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			knifeMotion=meleePose(elapsed,meleeVariant)
 			local p=knifeMotion.Position
 			knifeShoulder=knifeShoulder:Lerp(Vector3.new(p.X*0.48,p.Y*0.62,p.Z*0.38),1-math.exp(-dt*22))
-			cf=camera.CFrame*CFrame.new(0.60,-0.68+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.18+0.12*equip)*knifeMotion*CFrame.Angles(0.82,-0.12,-0.48)*knifeSway:Lerp(CFrame.new(),attackWeight)
+			cf=camera.CFrame*CFrame.new(0.54,-0.57+bob*(1-attackWeight)+idle-0.35*equip-0.12*knifeRunBlend,-1.25+0.12*equip)*knifeMotion*CFrame.Angles(0.82,-0.12,-0.48)*knifeSway:Lerp(CFrame.new(),attackWeight)
 			knifeRibbon.Enabled=false
 		else
 			knifeRibbon.Enabled=false
@@ -828,11 +833,12 @@ RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1
 			leftHand=camera.CFrame*CFrame.new(-0.53-p.X*0.28,-0.79-p.Y*0.22,-0.65-p.Z*0.20)*CFrame.Angles(-0.18+p.Y*0.28,0,p.X*0.28+0.10)
 		end
 		if melee then
-			local rightShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(0.68,-0.78,-0.18)+knifeShoulder)
-			local leftShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(-0.43,-0.78,-0.18)+knifeShoulder*0.8)
+			local rightShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(0.72,-0.90,-0.12)+knifeShoulder)
+			local leftShoulder=camera.CFrame:PointToWorldSpace(Vector3.new(-0.60,-0.90,-0.12)+knifeShoulder*0.8)
 			local bendY=-1+math.clamp(knifeMotion.Position.Y*1.3,-0.55,0.55)
-			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,rightShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(0.8,bendY,0.2)))
-			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,leftShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.8,bendY,0.2)))
+			local roll=knifeMotion.RightVector.Y
+			placeBentArm(rightGlove,rightSleeve,rightUpper,rightHand,rightShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(0.8+0.25*roll,bendY,0.35)))
+			placeBentArm(leftGlove,leftSleeve,leftUpper,leftHand,leftShoulder,camera.CFrame:VectorToWorldSpace(Vector3.new(-0.8-0.25*roll,bendY,0.35)))
 		else
 			rightUpper.Transparency=1
 			leftUpper.Transparency=1
