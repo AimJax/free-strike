@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9.2 - FPS Controller
+-- PROJECT STRIKE v0.9.3 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -111,6 +111,10 @@ end)
 local held = false
 local recoil = 0
 local kick = 0
+local aiming = false
+local aimBlend = 0
+local lastCamera, lastBase, lastRendered
+local normalFov = 70
 local shopOpen = false
 local nextFire = 0
 local pendingFire = false
@@ -136,6 +140,14 @@ CAS:BindAction("StrikeFire",function(_,state)
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then held = false end
 	return Enum.ContextActionResult.Sink
 end,true,Enum.UserInputType.MouseButton1,Enum.KeyCode.ButtonR2)
+CAS:BindAction("StrikeAim",function(_,state)
+	if shopOpen then aiming=false return Enum.ContextActionResult.Pass end
+	if state==Enum.UserInputState.Begin then aiming=true
+	elseif state==Enum.UserInputState.End or state==Enum.UserInputState.Cancel then aiming=false end
+	return Enum.ContextActionResult.Sink
+end,true,Enum.UserInputType.MouseButton2,Enum.KeyCode.ButtonR3)
+CAS:SetTitle("StrikeAim","Aim")
+CAS:SetPosition("StrikeAim",UDim2.new(0.68,0,0.55,0))
 CAS:SetTitle("StrikeFire","Fire")
 CAS:SetPosition("StrikeFire",UDim2.new(0.75,0,0.15,0))
 -- Firing is processed after camera and viewmodel transforms below.
@@ -151,8 +163,8 @@ end
 bind("StrikeReload","Reload",UDim2.new(0.55,0,0.2,0),"Reload",nil,Enum.KeyCode.R,Enum.KeyCode.ButtonX)
 bind("StrikeRifle","Rifle",UDim2.new(0.35,0,0.08,0),"Equip","Rifle",Enum.KeyCode.One,Enum.KeyCode.DPadUp)
 bind("StrikePistol","Pistol",UDim2.new(0.55,0,0.08,0),"Equip","Pistol",Enum.KeyCode.Two,Enum.KeyCode.DPadDown)
-UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false end)
-player.CharacterAdded:Connect(function() held = false pendingFire=false end)
+UIS.WindowFocusReleased:Connect(function() held = false pendingFire=false aiming=false end)
+player.CharacterAdded:Connect(function() held = false pendingFire=false aiming=false recoil=0 kick=0 end)
 -- Stylized local game weapon, procedural reload and recoil.
 local view = Instance.new("Model")
 view.Name="StrikeViewmodel"
@@ -182,6 +194,22 @@ piece("Accent",Vector3.new(0.28,0.045,0.39),CFrame.new(0,0.16,0),trim)
 local rifleBody=piece("FrontShell",Vector3.new(0.23,0.24,0.65),CFrame.new(0,0,-0.55),graphite,true)
 piece("RearShell",Vector3.new(0.23,0.23,0.42),CFrame.new(0,0,0.48),graphite,true)
 piece("Magazine",Vector3.new(0.18,0.36,0.27),CFrame.new(0,-0.26,-0.22),graphite,true)
+piece("OpticBase",Vector3.new(0.19,0.07,0.28),CFrame.new(0,0.19,0.04),graphite,true)
+piece("OpticLeft",Vector3.new(0.045,0.18,0.16),CFrame.new(-0.09,0.31,0.04),graphite,true)
+piece("OpticRight",Vector3.new(0.045,0.18,0.16),CFrame.new(0.09,0.31,0.04),graphite,true)
+piece("OpticTop",Vector3.new(0.22,0.04,0.16),CFrame.new(0,0.40,0.04),graphite,true)
+local aimDot=Instance.new("Frame")
+aimDot.Name="AimDot"
+aimDot.AnchorPoint=Vector2.new(0.5,0.5)
+aimDot.Position=UDim2.fromScale(0.5,0.5)
+aimDot.Size=UDim2.fromOffset(4,4)
+aimDot.BackgroundColor3=Color3.fromRGB(255,100,95)
+aimDot.BorderSizePixel=0
+aimDot.Visible=false
+aimDot.Parent=gui
+local dotCorner=Instance.new("UICorner")
+dotCorner.CornerRadius=UDim.new(1,0)
+dotCorner.Parent=aimDot
 local function muzzleAttachment(p)
 	local a=Instance.new("Attachment")
 	a.Name="Muzzle"
@@ -215,26 +243,43 @@ gun.OnClientEvent:Connect(function(kind,a,b)
 		if not h or h.Health<=0 or shopOpen or player:GetAttribute("StrikeWeapon")~=b then return end
 		local muzzle=b=="Rifle" and rifleMuzzle or pistolMuzzle
 		drawTracer(muzzle.WorldPosition,a)
-		recoil=math.min(recoil+0.018,0.08)
-		kick=0.12
+		recoil=math.min(recoil+(aiming and 0.0025 or 0.0045),0.018)
+		kick=math.min(kick+0.035,0.07)
 	elseif kind=="Tracer" and typeof(a)=="Vector3" and typeof(b)=="Vector3" then
 		drawTracer(a,b)
 	end
 end)
 local reloadBlend=0
+-- Remove our previous cosmetic camera offset before Roblox updates its camera.
+RunService:BindToRenderStep("StrikeRecoilRestore",Enum.RenderPriority.Camera.Value-1,function()
+	local camera=workspace.CurrentCamera
+	if camera and camera==lastCamera and lastBase and lastRendered and camera.CFrame==lastRendered then
+		camera.CFrame=lastBase
+	end
+	lastCamera,lastBase,lastRendered=nil,nil,nil
+end)
 RunService:BindToRenderStep("StrikeViewmodel",Enum.RenderPriority.Camera.Value+1,function(dt)
 	local camera=workspace.CurrentCamera
 	local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local visible=camera and h and h.Health>0 and not shopOpen and player:GetAttribute("StrikeInRound")
 	local rifle=player:GetAttribute("StrikeWeapon")=="Rifle"
-	recoil*=math.exp(-dt*12)
-	kick*=math.exp(-dt*15)
+	recoil*=math.exp(-dt*19)
+	kick*=math.exp(-dt*18)
 	local target=player:GetAttribute("StrikeReloading") and 1 or 0
 	reloadBlend+=(target-reloadBlend)*math.min(1,dt*10)
+	local phase=game:GetService("ReplicatedStorage"):GetAttribute("StrikePhase")
+	local ads=visible and rifle and aiming and target==0 and (phase=="Live" or phase=="Practice")
+	aimBlend+=((ads and 1 or 0)-aimBlend)*math.min(1,dt*15)
+	if camera then camera.FieldOfView=normalFov-18*aimBlend end
+	aimDot.Visible=ads and aimBlend>0.85
 	if visible then
-		camera.CFrame*=CFrame.Angles(recoil,0,0)
-		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.025
-		local cf=camera.CFrame*CFrame.new(0.65,-0.55-reloadBlend*0.45+bob,-1.25+kick)*CFrame.Angles(-reloadBlend*0.65,0,0)
+		lastCamera,lastBase=camera,camera.CFrame
+		camera.CFrame=lastBase*CFrame.Angles(recoil,0,0)
+		lastRendered=camera.CFrame
+		local bob=h.MoveDirection.Magnitude*math.sin(time()*9)*0.018*(1-aimBlend)
+		local hip=CFrame.new(0.65,-0.55,-1.25)
+		local sight=CFrame.new(0,-0.31,-1.05)
+		local cf=camera.CFrame*hip:Lerp(sight,aimBlend)*CFrame.new(0,-reloadBlend*0.45+bob,kick)*CFrame.Angles(-reloadBlend*0.65,0,0)
 		for _,v in pieces do
 			v.part.Transparency=(v.rifleOnly and not rifle) and 1 or 0
 			v.part.CFrame=cf*v.offset
@@ -320,7 +365,7 @@ local function updateRound()
 	status.Visible = phase ~= "Live" or dead
 	if phase=="Live" and dead then status.Position=UDim2.new(0.5,0,0,154) else status.Position=UDim2.new(0.5,0,0,122) end
 	status.Text = phase == "Live" and "Menunggu ronde berikutnya..." or RS:GetAttribute("StrikeMessage") or "Menunggu pemain"
-	if phase ~= "Live" and phase ~= "Practice" then held = false pendingFire=false end
+	if phase ~= "Live" and phase ~= "Practice" then held = false pendingFire=false aiming=false end
 end
 for _,key in {"StrikePhase","StrikeTime","StrikeScoreA","StrikeScoreD","StrikeRound","StrikeMessage"} do
 	RS:GetAttributeChangedSignal(key):Connect(updateRound)
@@ -432,6 +477,7 @@ local function setShop(open)
 	if open and not eligible() then return end
 	shopOpen = open
 	shop.Visible = open
+	aiming=false
 	held = false
 	pendingFire=false
 	if open then
@@ -725,7 +771,7 @@ do
 			ammo.Visible=show
 			balanceHud.Visible=show
 			agentHud.Visible=show
-			for _,line in crosshairParts do line.Visible=show and combat end
+			for _,line in crosshairParts do line.Visible=show and combat and not aimDot.Visible end
 			if not show or not combat then hitmark.Visible=false end
 			if shopOpen then
 				UIS.MouseBehavior=Enum.MouseBehavior.Default
@@ -733,7 +779,7 @@ do
 			end
 			if phase=="Practice" then hint.Text="LATIHAN  |  Z/X/C/V: agent  •  Q: ability  •  1/2: senjata  •  R: reload"
 			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/C/V: pilih agent" or "Menyiapkan ronde..."
-			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  1/2: senjata"
+			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  RMB: aim  •  1/2: senjata"
 			else hint.Text="Menunggu ronde berikutnya" end
 			hint.Visible=not shopOpen and not UIS.TouchEnabled
 			task.wait(0.12)
