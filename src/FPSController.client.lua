@@ -1,4 +1,4 @@
--- PROJECT STRIKE v0.9 - FPS Controller
+-- PROJECT STRIKE v0.9.1 - FPS Controller
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
@@ -10,6 +10,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "StrikeHUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
+local crosshairParts = {}
 gui.Parent = player:WaitForChild("PlayerGui")
 local function crosshair(x,y,w,h)
 	local line = Instance.new("Frame")
@@ -19,6 +20,7 @@ local function crosshair(x,y,w,h)
 	line.BackgroundColor3 = Color3.fromRGB(80,255,160)
 	line.BorderSizePixel = 0
 	line.Parent = gui
+	table.insert(crosshairParts,line)
 end
 crosshair(-9,0,8,2)
 crosshair(9,0,8,2)
@@ -26,12 +28,16 @@ crosshair(0,-9,2,8)
 crosshair(0,9,2,8)
 crosshair(0,0,2,2)
 local hp = Instance.new("TextLabel")
-hp.Size = UDim2.fromOffset(145,44)
-hp.Position = UDim2.new(0.04,0,0.76,0)
+hp.Size = UDim2.new(0.27,0,0,42)
+hp.AnchorPoint = Vector2.new(0,1)
+hp.Position = UDim2.new(0.035,0,0.94,0)
 hp.BackgroundColor3 = Color3.fromRGB(20,25,35)
 hp.TextColor3 = Color3.new(1,1,1)
 hp.Font = Enum.Font.GothamBold
-hp.TextSize = 22
+hp.TextScaled = true
+local hpLimit = Instance.new("UITextSizeConstraint")
+hpLimit.MaxTextSize = 22
+hpLimit.Parent = hp
 hp.Text = "HP: --"
 hp.Parent = gui
 local corner = Instance.new("UICorner")
@@ -66,9 +72,9 @@ print("[PROJECT STRIKE] FPS Controller Ready!")
 local gun = game:GetService("ReplicatedStorage"):WaitForChild("StrikeGun")
 local RunService = game:GetService("RunService")
 local ammo = Instance.new("TextLabel")
-ammo.AnchorPoint = Vector2.new(1,0)
-ammo.Position = UDim2.new(0.96,0,0.76,0)
-ammo.Size = UDim2.fromOffset(165,44)
+ammo.AnchorPoint = Vector2.new(1,1)
+ammo.Position = UDim2.new(0.965,0,0.94,0)
+ammo.Size = UDim2.new(0.28,0,0,42)
 ammo.BackgroundColor3 = Color3.fromRGB(20,25,35)
 ammo.TextColor3 = Color3.new(1,1,1)
 ammo.Font = Enum.Font.GothamBold
@@ -135,6 +141,7 @@ RunService.RenderStepped:Connect(function()
 end)
 local function bind(name,title,position,action,value,...)
 	CAS:BindAction(name,function(_,state)
+		if shopOpen then return Enum.ContextActionResult.Pass end
 		if state == Enum.UserInputState.Begin then gun:FireServer(action,value) end
 		return Enum.ContextActionResult.Sink
 	end,true,...)
@@ -204,8 +211,8 @@ local Teams = game:GetService("Teams")
 local teamHud = Instance.new("TextLabel")
 teamHud.Name = "TeamHUD"
 teamHud.AnchorPoint = Vector2.new(0.5,0)
-teamHud.Position = UDim2.new(0.5,0,0.12,0)
-teamHud.Size = UDim2.new(0.65,0,0,42)
+teamHud.Position = UDim2.new(0.5,0,0,76)
+teamHud.Size = UDim2.new(0.62,0,0,25)
 teamHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 teamHud.TextScaled = true
 teamHud.Font = Enum.Font.GothamBold
@@ -235,8 +242,8 @@ local RS = game:GetService("ReplicatedStorage")
 local roundHud = Instance.new("TextLabel")
 roundHud.Name = "RoundHUD"
 roundHud.AnchorPoint = Vector2.new(0.5,0)
-roundHud.Position = UDim2.new(0.5,0,0.025,0)
-roundHud.Size = UDim2.new(0.78,0,0,46)
+roundHud.Position = UDim2.new(0.5,0,0,36)
+roundHud.Size = UDim2.new(0.65,0,0,36)
 roundHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 roundHud.TextColor3 = Color3.new(1,1,1)
 roundHud.TextScaled = true
@@ -251,8 +258,8 @@ cap.MaxTextSize = 20
 cap.Parent = roundHud
 local status = Instance.new("TextLabel")
 status.AnchorPoint = Vector2.new(0.5,0.5)
-status.Position = UDim2.fromScale(0.5,0.35)
-status.Size = UDim2.new(0.75,0,0,42)
+status.Position = UDim2.new(0.5,0,0,122)
+status.Size = UDim2.new(0.65,0,0,30)
 status.BackgroundTransparency = 0.2
 status.BackgroundColor3 = Color3.fromRGB(20,25,35)
 status.TextColor3 = Color3.new(1,1,1)
@@ -268,6 +275,7 @@ local function updateRound()
 	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local dead = not h or h.Health<=0 or not player:GetAttribute("StrikeInRound")
 	status.Visible = phase ~= "Live" or dead
+	if phase=="Live" and dead then status.Position=UDim2.new(0.5,0,0,154) else status.Position=UDim2.new(0.5,0,0,122) end
 	status.Text = phase == "Live" and "Menunggu ronde berikutnya..." or RS:GetAttribute("StrikeMessage") or "Menunggu pemain"
 	if phase ~= "Live" and phase ~= "Practice" then held = false end
 end
@@ -283,8 +291,8 @@ end)
 local objectiveHud = Instance.new("TextLabel")
 objectiveHud.Name = "ObjectiveHUD"
 objectiveHud.AnchorPoint = Vector2.new(0.5,0)
-objectiveHud.Position = UDim2.new(0.5,0,0.22,0)
-objectiveHud.Size = UDim2.new(0.72,0,0,38)
+objectiveHud.Position = UDim2.new(0.5,0,0,105)
+objectiveHud.Size = UDim2.new(0.66,0,0,30)
 objectiveHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 objectiveHud.TextColor3 = Color3.fromRGB(255,205,90)
 objectiveHud.Font = Enum.Font.GothamBold
@@ -321,9 +329,9 @@ updateObjectiveHud()
 
 -- Credits and buy menu
 local balanceHud = Instance.new("TextLabel")
-balanceHud.AnchorPoint = Vector2.new(0.5,0)
-balanceHud.Position = UDim2.new(0.5,0,0.76,0)
-balanceHud.Size = UDim2.new(0.24,0,0,44)
+balanceHud.AnchorPoint = Vector2.new(0.5,1)
+balanceHud.Position = UDim2.new(0.5,0,0.94,0)
+balanceHud.Size = UDim2.new(0.28,0,0,42)
 balanceHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 balanceHud.TextColor3 = Color3.fromRGB(255,215,100)
 balanceHud.TextScaled = true
@@ -430,7 +438,7 @@ updateShop()
 -- Foundry location indicator, calculated from the local character.
 local locationHud = Instance.new("TextLabel")
 locationHud.Name = "LocationHUD"
-locationHud.Position = UDim2.new(0.025,0,0.19,0)
+locationHud.Position = UDim2.new(0.025,0,0,145)
 locationHud.Size = UDim2.new(0.22,0,0,32)
 locationHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 locationHud.BackgroundTransparency = 0.15
@@ -469,7 +477,7 @@ end)
 local ability = RS:WaitForChild("StrikeAbility")
 local agentHud = Instance.new("TextLabel")
 agentHud.AnchorPoint = Vector2.new(0.5,1)
-agentHud.Position = UDim2.new(0.5,0,0.74,0)
+agentHud.Position = UDim2.new(0.5,0,0.94,-49)
 agentHud.Size = UDim2.new(0.44,0,0,38)
 agentHud.BackgroundColor3 = Color3.fromRGB(20,25,35)
 agentHud.TextColor3 = Color3.fromRGB(145,235,215)
@@ -487,7 +495,7 @@ local choices = {{"Phantom",Enum.KeyCode.Z},{"Volt",Enum.KeyCode.X},{"Pulse",Enu
 local panel = Instance.new("Frame")
 panel.Size = UDim2.new(0.8,0,0,38)
 panel.AnchorPoint = Vector2.new(0.5,0)
-panel.Position = UDim2.new(0.5,0,0.45,0)
+panel.Position = UDim2.new(0.5,0,0.68,0)
 panel.BackgroundTransparency = 1
 panel.Parent = gui
 for i,entry in choices do
@@ -505,7 +513,7 @@ end
 UIS.InputBegan:Connect(function(input,processed)
 	if processed or shopOpen then return end
 	local phase = RS:GetAttribute("StrikePhase")
-	if phase~="Prep" and phase~="Practice" then return end
+	if phase~="Practice" and not (phase=="Prep" and RS:GetAttribute("StrikeBuyOpen")==true) then return end
 	for _,entry in choices do
 		if input.KeyCode==entry[2] then ability:FireServer("Select",entry[1]) break end
 	end
@@ -541,7 +549,7 @@ task.spawn(function()
 	while gui.Parent do
 		local phase=RS:GetAttribute("StrikePhase")
 		local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		panel.Visible=not shopOpen and h~=nil and h.Health>0 and (phase=="Prep" or phase=="Practice")
+		panel.Visible=not shopOpen and h~=nil and h.Health>0 and ((phase=="Prep" and RS:GetAttribute("StrikeBuyOpen")==true) or (phase=="Practice" and UIS.TouchEnabled))
 		local remaining=math.max(0,math.ceil((player:GetAttribute("StrikeAbilityReady") or 0)-workspace:GetServerTimeNow()))
 		agentHud.Text=(player:GetAttribute("StrikeAgent") or "Phantom").." | Q | "..(remaining>0 and remaining.."s" or "READY")
 		task.wait(0.15)
@@ -552,7 +560,7 @@ end)
 do
 	local feed=Instance.new("Frame")
 	feed.AnchorPoint=Vector2.new(1,0)
-	feed.Position=UDim2.new(0.98,0,0.28,0)
+	feed.Position=UDim2.new(0.98,0,0,180)
 	feed.Size=UDim2.new(0.34,0,0,110)
 	feed.BackgroundTransparency=1
 	feed.Parent=gui
@@ -622,7 +630,7 @@ do
 					label.Text="SPECTATING "..watching.Name.." | N: berikutnya"
 				else
 					camera.CameraType=Enum.CameraType.Scriptable
-					camera.CFrame=CFrame.lookAt(Vector3.new(0,75,65),Vector3.new(0,0,0))
+					camera.CFrame=CFrame.lookAt(Vector3.new(0,15,69),Vector3.new(0,12,75))
 					label.Text="Menunggu ronde berikutnya"
 				end
 			elseif camera and h and h.Health>0 then
@@ -632,6 +640,59 @@ do
 				if not shopOpen then player.CameraMode=Enum.CameraMode.LockFirstPerson end
 			end
 			task.wait(0.25)
+		end
+	end)
+end
+
+-- Central HUD visibility and safe menu input.
+do
+	local hint=Instance.new("TextLabel")
+	hint.AnchorPoint=Vector2.new(0.5,1)
+	hint.Position=UDim2.new(0.5,0,1,-5)
+	hint.Size=UDim2.new(0.9,0,0,20)
+	hint.BackgroundTransparency=1
+	hint.TextColor3=Color3.fromRGB(225,234,240)
+	hint.TextStrokeTransparency=0.45
+	hint.Font=Enum.Font.GothamMedium
+	hint.TextScaled=true
+	hint.Parent=gui
+	local limit=Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize=13
+	limit.Parent=hint
+	local function style(label,max)
+		label.BackgroundTransparency=0.12
+		label.BorderSizePixel=0
+		local existing=label:FindFirstChildOfClass("UITextSizeConstraint")
+		if not existing then
+			existing=Instance.new("UITextSizeConstraint")
+			existing.Parent=label
+		end
+		existing.MaxTextSize=max
+	end
+	for _,v in {hp,ammo,balanceHud,agentHud,roundHud,teamHud,status,objectiveHud,locationHud} do style(v,18) end
+	task.spawn(function()
+		while gui.Parent do
+			local h=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			local active=h~=nil and h.Health>0 and player:GetAttribute("StrikeInRound")==true
+			local phase=RS:GetAttribute("StrikePhase")
+			local combat=phase=="Live" or phase=="Practice"
+			local show=active and not shopOpen
+			hp.Visible=show
+			ammo.Visible=show
+			balanceHud.Visible=show
+			agentHud.Visible=show
+			for _,line in crosshairParts do line.Visible=show and combat end
+			if not show or not combat then hitmark.Visible=false end
+			if shopOpen then
+				UIS.MouseBehavior=Enum.MouseBehavior.Default
+				UIS.MouseIconEnabled=true
+			end
+			if phase=="Practice" then hint.Text="LATIHAN  |  Z/X/C/V: agent  •  Q: ability  •  1/2: senjata  •  R: reload"
+			elseif phase=="Prep" then hint.Text=RS:GetAttribute("StrikeBuyOpen") and "B: toko  •  Z/X/C/V: pilih agent" or "Menyiapkan ronde..."
+			elseif phase=="Live" then hint.Text="Q: ability  •  E: objective  •  R: reload  •  1/2: senjata"
+			else hint.Text="Menunggu ronde berikutnya" end
+			hint.Visible=not shopOpen and not UIS.TouchEnabled
+			task.wait(0.12)
 		end
 	end)
 end
